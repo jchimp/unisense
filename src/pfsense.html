@@ -4,161 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pfSense Config Viewer</title>
+<link rel="stylesheet" href="theme.css">
 <style>
+  /* pfSense page: identity color and the parts no other page has (rule icons, raw XML,
+     compare/diff view). Everything else comes from theme.css. */
   :root{
-    --nav-bg:#1a1a24; --nav-bg2:#22222e;
-    --accent:#c8102e;
-    --side-bg:#2b2b38; --side-fg:#c8c8d4; --side-active:#3a3a4c;
-    --body-bg:#eceef1; --panel-bg:#fff; --panel-head:#e9ecef; --panel-border:#d3d7dc;
-    --text:#333a40; --muted:#6b7580; --link:#337ab7;
-    --pass:#4e9a4e; --block:#c23934; --reject:#8a1f1a;
-    --table-stripe:#f6f7f8; --table-head:#eef1f3; --tag-bg:#eef1f3;
-    --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
-    /* diff (VS Code dark) */
-    --d-bg:#1e1e1e; --d-gut:#858585; --d-text:#d4d4d4; --d-border:#333;
-    --d-ins-line:#203424; --d-ins-word:#3c5b41;
-    --d-del-line:#3b2325; --d-del-word:#6b3a3d; --d-fold:#264f78;
+    --accent:#d23f31; --reject:#8a1f1a;
+    /* diff view keeps a dark code look in both themes */
+    --d-bg:#16181d; --d-panel:#1d2026; --d-gut:#7d8590; --d-text:#d4d7dd; --d-border:#2c3038;
+    --d-ins-line:#1d3325; --d-ins-word:#2f5a3c; --d-del-line:#3a2226; --d-del-word:#693238; --d-fold:#26344d;
   }
-  *{box-sizing:border-box}
-  html,body{margin:0;height:100%}
-  body{font-family:"Helvetica Neue",Helvetica,Arial,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--body-bg);font-size:14px;line-height:1.45}
-  a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
-
-  .topbar{height:52px;background:linear-gradient(180deg,var(--nav-bg2),var(--nav-bg));color:#fff;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:3px solid var(--accent);position:sticky;top:0;z-index:20}
-  .brand{display:flex;align-items:center;gap:9px;font-weight:600}
-  .brand .mark{width:26px;height:26px;border-radius:5px;background:var(--accent);display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px}
-  .brand small{font-weight:400;color:#9aa0ac;font-size:12px;margin-left:2px}
-  .topbar .host{margin-left:auto;color:#c6cbd4;font-size:13px}
-  .topbar .host b{color:#fff}
-  .reload{margin-left:14px;font-size:12px}
-
-  /* mode tabs (compare) */
-  .modebar{display:none;background:#23232e;border-bottom:1px solid #383844;padding:0 16px;gap:2px}
-  .modebar.visible{display:flex}
-  .mtab{padding:10px 18px;color:#aab0bc;cursor:pointer;font-size:13.5px;border-bottom:3px solid transparent;display:flex;align-items:center;gap:8px}
-  .mtab:hover{color:#e2e5eb}
-  .mtab.active{color:#fff;border-bottom-color:var(--accent);font-weight:600}
-  .mtab .chip{font-size:11px;border-radius:9px;padding:1px 8px;background:#3a3a4a;color:#c9ccd6}
-  .mtab.changes .chip.has{background:var(--accent);color:#fff}
-
-  /* app panes */
-  .cfgpane{display:none;grid-template-columns:230px 1fr;min-height:calc(100vh - 55px)}
-  .cfgpane.active{display:grid}
-  .sidebar{background:var(--side-bg);color:var(--side-fg);padding:10px 0 40px;overflow:auto}
-  .main{padding:20px 24px 60px;overflow:auto}
-  .nav-group{margin:4px 0}
-  .grp-label{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:#7d8494;padding:12px 16px 5px;font-weight:700}
-  .nav-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;cursor:pointer;border-left:3px solid transparent}
-  .nav-item:hover{background:#33333f}
-  .nav-item.active{background:var(--side-active);border-left-color:var(--accent);color:#fff;font-weight:600}
-  .nav-item .count{background:#41414f;color:#c9ccd6;border-radius:10px;font-size:11px;padding:1px 8px;min-width:20px;text-align:center}
-  .nav-item.active .count{background:var(--accent);color:#fff}
-  .vpage{display:none} .vpage.active{display:block}
-  .page-title{font-size:22px;font-weight:600;margin:0 0 4px}
-  .page-sub{color:var(--muted);margin:0 0 18px;font-size:13px}
-
-  .panel{background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:5px;margin-bottom:18px;overflow:hidden}
-  .panel-head{background:var(--panel-head);border-bottom:1px solid var(--panel-border);padding:9px 14px;font-weight:600;display:flex;align-items:center;gap:8px}
-  .panel-head .sub{font-weight:400;color:var(--muted);font-size:12px;margin-left:auto}
-  table.tbl{width:100%;border-collapse:collapse;font-size:13px}
-  table.tbl th{background:var(--table-head);text-align:left;padding:8px 10px;font-weight:600;color:#4b535b;border-bottom:2px solid var(--panel-border);white-space:nowrap}
-  table.tbl td{padding:7px 10px;border-bottom:1px solid #eceef0;vertical-align:top}
-  table.tbl tr:nth-child(even) td{background:var(--table-stripe)}
-  table.tbl tr:hover td{background:#eef4fb}
-  td.mono,.mono{font-family:var(--mono);font-size:12.5px}
-  .rule-disabled td{opacity:.5}
-  .col-icon{width:34px;text-align:center}
-  .nowrap{white-space:nowrap}
-  .kv{display:grid;grid-template-columns:230px 1fr}
-  .kv > div{padding:8px 14px;border-bottom:1px solid #eff1f3}
-  .kv > .k{background:#fafbfc;color:#4b535b;font-weight:600;border-right:1px solid #eff1f3}
-  .kv > .v{font-family:var(--mono);font-size:12.5px;word-break:break-word;white-space:pre-wrap}
-  .tag{display:inline-block;background:var(--tag-bg);border:1px solid #dde1e5;border-radius:3px;padding:1px 7px;font-size:11.5px;color:#4b535b;margin:1px 3px 1px 0;font-family:var(--mono)}
-  .tag.ip{color:#2f6f2f} .tag.ip6{color:#2b5aa0}
-  .badge-on{color:var(--pass);font-weight:600} .badge-off{color:var(--muted)}
+  @media (prefers-color-scheme: dark){ :root{ --accent:#e5564a; --reject:#d0605a; } }
+  .cfgpane{min-height:calc(100vh - 48px)}
   svg.ic{width:16px;height:16px;vertical-align:-3px}
-  .ic-pass{color:var(--pass)} .ic-block{color:var(--block)} .ic-reject{color:var(--reject)}
-  .tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--panel-border)}
-  .tab{padding:8px 15px;cursor:pointer;background:#e4e7ea;border:1px solid var(--panel-border);border-bottom:none;border-radius:5px 5px 0 0;font-size:13px;color:#4b535b;margin-bottom:-1px}
-  .tab .cc{color:#8a929b;font-size:11px}
-  .tab.active{background:var(--panel-bg);color:var(--text);font-weight:600}
-  .tabpane{display:none} .tabpane.active{display:block}
-  .filter{margin-left:auto;display:flex;align-items:center;gap:6px}
-  .filter input{border:1px solid #cfd4d9;border-radius:4px;padding:5px 9px;font-size:12.5px;width:190px}
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:8px}
-  .card{background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:5px;padding:12px 14px}
-  .card .n{font-size:26px;font-weight:700;line-height:1}
-  .card .l{color:var(--muted);font-size:12px;margin-top:5px;text-transform:uppercase;letter-spacing:.4px}
-  details.raw{border:1px solid var(--panel-border);border-radius:5px;margin-bottom:8px;background:#fff}
-  details.raw > summary{padding:9px 14px;cursor:pointer;font-weight:600;background:var(--panel-head);border-radius:5px}
-  details.raw[open] > summary{border-bottom:1px solid var(--panel-border);border-radius:5px 5px 0 0}
-  details.raw pre{margin:0;padding:12px 14px;overflow:auto;font-family:var(--mono);font-size:12px;background:#fbfcfd;max-height:520px}
-  .empty{color:var(--muted);padding:14px;font-style:italic}
-  .hidden{display:none!important}
+  .ic-pass{color:var(--ok)} .ic-block{color:var(--bad)} .ic-reject{color:var(--reject)}
+  .kv > .k[title]{cursor:help}
+  .compare-go{margin-top:18px;display:flex;gap:10px;justify-content:center}
 
-  /* ---------------- loader ---------------- */
-  .loader-wrap{max-width:860px;margin:5vh auto;text-align:center;padding:0 16px}
-  .loader-wrap h1{font-size:26px;margin:0 0 6px}
-  .loader-wrap p{color:var(--muted);margin:0 0 20px}
-  .mode-pick{display:inline-flex;background:#fff;border:1px solid #cfd4d9;border-radius:8px;overflow:hidden;margin-bottom:22px}
-  .mode-pick button{border:none;background:none;padding:9px 22px;font-size:13.5px;cursor:pointer;color:#4b535b;font-weight:600}
-  .mode-pick button.sel{background:var(--accent);color:#fff}
-  .dropzone{border:2px dashed #b9c0c8;border-radius:8px;background:#fff;padding:30px 20px;transition:.15s;position:relative}
-  .dropzone.drag{border-color:var(--accent);background:#fff5f5}
-  .dropzone.loaded{border-style:solid;border-color:#7db27d;background:#f4faf4}
-  .dz-title{font-size:15px;color:#4b535b;font-weight:600}
-  .dz-file{font-family:var(--mono);font-size:12.5px;color:#2c5e2c;margin-top:6px}
-  .dz-hint{color:var(--muted);font-size:12px;margin-top:4px}
-  .dz-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
-  .btn{border:1px solid #cfd4d9;background:#fff;color:var(--text);border-radius:5px;padding:8px 16px;font-size:13px;cursor:pointer;font-weight:600}
-  .btn:hover{background:#f3f5f7}
-  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  .btn.primary:hover{background:#a90d27}
-  .btn.primary:disabled{background:#d8a5ad;border-color:#d8a5ad;cursor:not-allowed}
-  .btn.sm{padding:4px 12px;font-size:12px}
-  .kv > .v{position:relative}
-  .copybtn{position:absolute;top:5px;right:8px;opacity:0;border:1px solid #cfd4d9;background:#fff;color:var(--muted);border-radius:4px;padding:1px 7px;font-size:11px;cursor:pointer}
-  .kv > .v:hover .copybtn,.copybtn:focus{opacity:1}
-  .copybtn:hover{color:var(--text);background:#f3f5f7}
-  @media (hover:none){.copybtn{opacity:1}}
-  .rawbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin-bottom:12px;background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:5px}
-  .rawbar input[type=search]{border:1px solid #cfd4d9;border-radius:4px;padding:5px 9px;font-size:12.5px;width:260px}
+  /* raw sections */
+  details.raw{border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px;background:var(--surface);overflow:hidden}
+  details.raw > summary{padding:9px 14px;cursor:pointer;font-weight:600;font-family:var(--mono);font-size:13px}
+  details.raw[open] > summary{border-bottom:1px solid var(--border)}
+  details.raw pre{margin:0;padding:12px 14px;overflow:auto;font-family:var(--mono);font-size:12px;background:var(--surface-2);max-height:520px}
+
+  /* raw XML view */
+  .rawbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 12px;margin-bottom:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+  .rawbar input[type=search]{width:260px}
   .rawbar .rawCount{color:var(--muted);font-size:12px;min-width:70px}
-  .rawbar label{display:flex;align-items:center;gap:5px;font-size:12.5px;margin-left:auto;cursor:pointer}
-  pre.rawview{position:relative;max-height:calc(100vh - 250px);min-height:240px;overflow:auto;margin:0;padding:12px 14px;font-family:var(--mono);font-size:12px;background:#fbfcfd;border:1px solid var(--panel-border);border-radius:5px;white-space:pre-wrap;word-break:break-all}
-  pre.rawview mark{background:#ffe89a;color:inherit;border-radius:2px}
-  pre.rawview mark.current{background:#ff9f43}
-  .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left}
-  .pair .dropzone{min-height:130px}
-  .slot-label{font-size:12px;font-weight:700;letter-spacing:.5px;color:#8a929b;text-transform:uppercase;margin-bottom:8px}
-  .err{background:#f7e6e5;border:1px solid #e2b4b1;color:#8a1f1a;padding:10px 14px;border-radius:6px;margin-top:14px;text-align:left;font-size:13px}
-  .compare-go{margin-top:18px}
-  @media (max-width:720px){ .pair{grid-template-columns:1fr} }
+  .rawbar .toggle{margin-left:auto}
+  pre.rawview{max-height:calc(100vh - 230px);min-height:240px;overflow:auto;margin:0;padding:12px 14px;font-family:var(--mono);font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);white-space:pre-wrap;word-break:break-all}
+  pre.rawview mark{background:var(--mark);color:inherit;border-radius:2px}
+  pre.rawview mark.current{background:#ff9f43;color:#111}
+
+  /* VPN pages */
+  .vpn-sub td{background:var(--surface-2)}
+  .algo{display:block;font-family:var(--mono);font-size:12px}
+  .inst-title{font-size:15px;font-weight:650;margin:26px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .inst-title .muted{font-size:12.5px;font-weight:400}
+  .tabpane > .inst-title:first-child{margin-top:4px}
 
   /* ---------------- changes tab ---------------- */
-  .changes-pane{display:none;background:var(--d-bg);color:var(--d-text);min-height:calc(100vh - 96px);padding:22px 26px 70px}
+  .changes-pane{display:none;background:var(--d-bg);color:var(--d-text);min-height:calc(100vh - 87px);padding:22px 26px 70px}
   .changes-pane.active{display:block}
   .ch-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
   .ch-file{display:flex;align-items:center;gap:9px}
   .dot{width:10px;height:10px;border-radius:50%;flex:none}
   .dot.del{background:#e06c75} .dot.ins{background:#7ec87e}
-  .ch-name{font-family:var(--mono);font-size:13.5px;font-weight:600;color:#e8e8e8}
+  .ch-name{font-family:var(--mono);font-size:13.5px;font-weight:600;color:#eceef2}
   .ch-meta{color:#8a8f99;font-size:12px}
   .ch-arrow{color:#6b7280;font-size:18px}
   .ch-stats{margin-left:auto;font-family:var(--mono);font-size:13px;display:flex;gap:12px}
   .stat.ins{color:#7ec87e} .stat.del{color:#e06c75}
   .ch-summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:22px}
-  .ch-card{background:#252526;border:1px solid var(--d-border);border-radius:6px;padding:11px 14px}
+  .ch-card{background:var(--d-panel);border:1px solid var(--d-border);border-radius:var(--radius);padding:11px 14px}
   .ch-card .n{font-size:22px;font-weight:700}
   .ch-card .l{color:#8a8f99;font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
   .ch-card.changed .n{color:#e5c07b} .ch-card.added .n{color:#7ec87e} .ch-card.removed .n{color:#e06c75} .ch-card.same .n{color:#6b7280}
+  .changes-pane .err{background:#3a2226;border-color:#693238;color:#f0a8a8}
 
-  details.sec{border:1px solid var(--d-border);border-radius:6px;margin-bottom:9px;background:#232324;overflow:hidden}
+  details.sec{border:1px solid var(--d-border);border-radius:var(--radius);margin-bottom:9px;background:var(--d-panel);overflow:hidden}
   details.sec > summary{padding:10px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:13px;list-style:none}
   details.sec > summary::-webkit-details-marker{display:none}
   details.sec > summary::before{content:'▸';color:#6b7280;transition:.1s}
   details.sec[open] > summary::before{transform:rotate(90deg)}
-  .sec-name{font-weight:700;color:#e8e8e8}
+  .sec-name{font-weight:700;color:#eceef2}
   .sec-badge{font-size:11px;border-radius:3px;padding:1px 8px;font-weight:600;letter-spacing:.3px}
   .sec-badge.changed{background:#4a3f22;color:#e5c07b}
   .sec-badge.added{background:#203424;color:#7ec87e}
@@ -174,57 +83,12 @@
   .drow .code:last-child{border-right:none}
   .drow.del .side-a,.drow.rep .side-a{background:var(--d-del-line)}
   .drow.ins .side-b,.drow.rep .side-b{background:var(--d-ins-line)}
-  .drow.del .side-b{background:repeating-linear-gradient(45deg,transparent,transparent 6px,#26262699 6px,#26262699 7px)}
-  .drow.ins .side-a{background:repeating-linear-gradient(45deg,transparent,transparent 6px,#26262699 6px,#26262699 7px)}
+  .drow.del .side-b,.drow.ins .side-a{background:repeating-linear-gradient(45deg,transparent,transparent 6px,#ffffff0d 6px,#ffffff0d 7px)}
   .drow.rep .side-a .x{background:var(--d-del-word);border-radius:2px}
   .drow.rep .side-b .x{background:var(--d-ins-word);border-radius:2px}
-  .fold-btn{width:100%;background:#25314a;color:#8ab4e8;border:none;cursor:pointer;font-family:var(--mono);font-size:12px;padding:4px;letter-spacing:.5px}
-  .fold-btn:hover{background:var(--d-fold);color:#cfe3fb}
-
-  @media (max-width:820px){
-    .cfgpane{grid-template-columns:1fr}
-    .sidebar{display:flex;flex-wrap:wrap;padding:6px}
-    .grp-label{display:none}
-    .kv{grid-template-columns:1fr}
-    .drow{grid-template-columns:36px 1fr 36px 1fr;font-size:11.5px}
-  }
-
-  /* ---------------- dark mode (follows the OS setting) ----------------
-     Kept in one block so the light theme above stays as it was. Topbar, sidebar and
-     the Changes tab are already dark and are not changed. */
-  @media (prefers-color-scheme: dark){
-    :root{
-      color-scheme:dark;
-      --body-bg:#15161c; --panel-bg:#1e1f27; --panel-head:#262733; --panel-border:#353746;
-      --text:#d6d9df; --muted:#959ba7; --link:#6ea8e8;
-      --pass:#6cbf6c; --block:#e2625d; --reject:#d0605a;
-      --table-stripe:#22232c; --table-head:#262733; --tag-bg:#2a2b37;
-    }
-    table.tbl th,.kv > .k,.tag,.tab,.mode-pick button,.dz-title{color:#b3b8c2}
-    table.tbl td{border-bottom-color:#2b2c37}
-    table.tbl tr:hover td{background:#283142}
-    .kv > div{border-color:#2b2c37}
-    .kv > .k{background:#22232c}
-    .tag{border-color:#3a3c4a}
-    .tag.ip{color:#7ec87e} .tag.ip6{color:#7fb0ef}
-    .tab{background:#262733}
-    .tab .cc{color:#7d8494}
-    details.raw{background:var(--panel-bg)}
-    details.raw pre,pre.rawview{background:#191a21}
-    pre.rawview mark{color:#111}
-    .filter input,.rawbar input[type=search]{background:#191a21;color:var(--text);border-color:#3a3c4a}
-    .mode-pick{background:var(--panel-bg);border-color:#3a3c4a}
-    .dropzone{background:var(--panel-bg);border-color:#4a4d5c}
-    .dropzone.drag{background:#2e1f24}
-    .dropzone.loaded{background:#1d2a1f;border-color:#4f8a4f}
-    .dz-file{color:#7ec87e}
-    .btn{background:#262733;border-color:#3a3c4a}
-    .btn:hover{background:#2e2f3c}
-    .btn.primary:disabled{background:#5a2a33;border-color:#5a2a33;color:#9a8a8e}
-    .copybtn{background:#262733;border-color:#3a3c4a}
-    .copybtn:hover{background:#2e2f3c}
-    .err{background:#3b2325;border-color:#6b3a3d;color:#f0a8a8}
-  }
+  .fold-btn{width:100%;background:var(--d-fold);color:#8ab4e8;border:none;cursor:pointer;font-family:var(--mono);font-size:12px;padding:4px;letter-spacing:.5px}
+  .fold-btn:hover{filter:brightness(1.25);color:#cfe3fb}
+  @media (max-width:820px){ .drow{grid-template-columns:36px 1fr 36px 1fr;font-size:11.5px} }
 </style>
 </head>
 <body>
@@ -296,23 +160,32 @@
 <div id="paneB" class="cfgpane"><nav class="sidebar"></nav><main class="main"></main></div>
 <div id="paneChanges" class="changes-pane"></div>
 
+<script src="common.js"></script>
 <script>
 "use strict";
 
 /* ================= shared helpers ================= */
+const {cv,tagc,cpAll,cpBtn}=UI;
 const IC = {
   pass:'<svg class="ic ic-pass" viewBox="0 0 16 16" fill="currentColor"><path d="M6.2 11.4 2.9 8.1l1.1-1.1 2.2 2.2 5-5 1.1 1.1z"/></svg>',
   block:'<svg class="ic ic-block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><line x1="3.8" y1="3.8" x2="12.2" y2="12.2"/></svg>',
   reject:'<svg class="ic ic-reject" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm3 9.2L9.2 12 8 10.8 6.8 12 5 10.2 6.2 9 5 7.8 6.8 6 8 7.2 9.2 6 11 7.8 9.8 9Z"/></svg>'
 };
-const esc = s => (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = UI.esc;
 function childByTag(p,t){ if(!p)return null; for(const c of p.children){ if(c.tagName===t) return c; } return null; }
 function childrenByTag(p,t){ const o=[]; if(!p)return o; for(const c of p.children){ if(c.tagName===t) o.push(c);} return o; }
 const text=el=>el?(el.textContent||'').trim():'';
-const tval=(p,t)=>text(childByTag(p,t));
+/* pfSense saves description fields HTML-escaped ("Web &amp; FTP"). Decode them, so the text
+   shown and copied is what was typed into the form. */
+const DESC_TAGS=/^(descr|description|detail)$/;
+const unent=s=>s.replace(/&(amp|lt|gt|quot|apos|#0*39);/g,(m,e)=>({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"})[e]||"'");
+const tval=(p,t)=>{ const v=text(childByTag(p,t)); return DESC_TAGS.test(t)?unent(v):v; };
 const has=(p,t)=>childByTag(p,t)!==null;
 const onoff=b=>b?'<span class="badge-on">✔ enabled</span>':'<span class="badge-off">✘ disabled</span>';
-const dash=v=>(v===''||v==null)?'<span style="color:#aab0b7">—</span>':esc(v);
+const dash=v=>(v===''||v==null)?UI.DASH:esc(v);
+/* dash(), but the value gets a copy button */
+const dcv=v=>(v===''||v==null)?UI.DASH:cv(v);
+const dtx=v=>(v===''||v==null)?UI.DASH:UI.ctext(v);
 
 function parseConfig(xmlString){
   const doc=new DOMParser().parseFromString(xmlString,'application/xml');
@@ -366,27 +239,7 @@ function maskedLines(root){
   return prettyLines(copy);
 }
 
-function copyText(txt,btn){
-  const flash=msg=>{
-    if(!btn.dataset.label) btn.dataset.label=btn.textContent;
-    btn.textContent=msg;
-    clearTimeout(btn._copyTimer);
-    btn._copyTimer=setTimeout(()=>{btn.textContent=btn.dataset.label;},1200);
-  };
-  /* navigator.clipboard can be missing or refused on file:// pages. */
-  const fallback=()=>{
-    const ta=document.createElement('textarea');
-    ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0';
-    document.body.appendChild(ta); ta.select();
-    let ok=false;
-    try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
-    ta.remove();
-    flash(ok?'Copied':'Copy failed');
-  };
-  if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(txt).then(()=>flash('Copied'),fallback);
-  else fallback();
-}
+const copyText=(txt,btn)=>UI.copyWithLabel(txt,btn);
 
 /* ================= config renderer ================= */
 function buildIfaceMap(root){
@@ -416,6 +269,17 @@ function buildPages(root){
     return neg+'*';
   };
   const fmtPort=n=>{ if(!n)return '*'; const p=tval(n,'port'); return p?p.replace(':',' – '):'*'; };
+  /* Table cells: a literal address/alias or port gets a copy button; "LAN net", "*" do not. */
+  const epCell=n=>{
+    const ad=n&&!has(n,'any')&&!tval(n,'network')?tval(n,'address'):'';
+    return ad?(has(n,'not')?'! ':'')+cv(ad):esc(fmtEndpoint(n));
+  };
+  const portCell=n=>{
+    const p=n?tval(n,'port'):'';
+    if(!p)return '*';
+    const [a,b]=p.split(':');   // a range is two fields in the pfSense form, so copy each end
+    return b?`${cv(a)} – ${cv(b)}`:cv(a);
+  };
   const fmtProto=r=>{
     const p=tval(r,'protocol'); if(!p)return '*';
     let s=p.toUpperCase(); const i=tval(r,'icmptype');
@@ -428,6 +292,91 @@ function buildPages(root){
     if(ip==='inet46')return '<span class="tag ip">IPv4</span><span class="tag ip6">IPv6</span>';
     return '';
   };
+
+  /* ---------- settings-page helpers (DNS Resolver, OpenVPN, IPsec) ---------- */
+  const certName=ref=>{
+    const c=childrenByTag(root,'cert').find(x=>tval(x,'refid')===ref);
+    return c?(tval(c,'descr')||ref):ref;
+  };
+  const caName=ref=>{
+    const c=childrenByTag(root,'ca').find(x=>tval(x,'refid')===ref);
+    return c?(tval(c,'descr')||ref):ref;
+  };
+  const checked=b=>b?'<span class="badge-on">✔ checked</span>':'<span class="badge-off">not checked</span>';
+  const defaultTxt=d=>`<span class="badge-off">default${d==null||d===''?'':' ('+esc(d)+')'}</span>`;
+  const isIp=v=>/^[0-9a-f:.]+(\/\d+)?$/i.test(v)&&/[.:]/.test(v);
+  /* Copyable tags for a list of addresses, plus "Copy all" when there is more than one. */
+  const addrTags=(vals,titles)=>vals.length
+    ?vals.map((v,i)=>tagc(v,v.includes(':')?'ip6':isIp(v)?'ip':'',titles?titles[i]:'')).join('')+cpAll(vals)
+    :UI.DASH;
+  /* Base64-encoded text fields (e.g. Unbound custom options): show decoded when it is text. */
+  const b64text=v=>{
+    if(!v)return v;
+    try{
+      const t=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(v.replace(/\s+/g,'')),c=>c.charCodeAt(0)));
+      return /^[\x09\x0a\x0d\x20-\x7e -￿]*$/.test(t)?t:v;
+    }catch(e){ return v; }
+  };
+  /* One field spec: [label, tag(s), kind, default, map]. Kinds:
+     text  = copyable value            plain = value, no copy     map = value shown via map
+     flag  = checkbox stored as a tag that is present (on) or absent (off)
+     yes   = checkbox stored as yes/on/enabled
+     secret= hidden until "Show secrets"   list = comma list, copyable tags
+     nets  = comma list of addresses/networks, copyable tags + copy all
+     iface / ifaces = interface name(s)    cert / ca = certificate reference
+     pre   = multi-line text (copyable)    b64 = base64 multi-line text
+     multi = several tags (array) joined as one copyable list */
+  function field(el,[label,tag,kind,def,map]){
+    const tags=Array.isArray(tag)?tag:[tag];
+    const present=childByTag(el,tags[0])!==null;
+    const v=Array.isArray(tag)?'':tval(el,tag);
+    const shown=x=>map&&map[x]!=null?map[x]:x;
+    let html;
+    switch(kind){
+      case 'flag': html=checked(present&&!/^(disabled|no|off)$/i.test(v)); break;
+      case 'yes': html=checked(/^(yes|on|enabled|true|1)$/i.test(v)); break;
+      case 'secret': html=UI.secret(v); break;
+      case 'list': html=v?v.split(/[,\s]+/).filter(Boolean).map(x=>tagc(shown(x),'plain')).join(''):defaultTxt(def); break;
+      case 'nets': html=v?addrTags(v.split(/[,\s]+/).filter(Boolean)):defaultTxt(def); break;
+      case 'multi': { const vals=tags.map(t=>tval(el,t)).filter(Boolean); html=vals.length?addrTags(vals):defaultTxt(def); break; }
+      case 'iface': html=v?esc(ifaceLabel(v)):defaultTxt(def); break;
+      case 'ifaces': html=(v||def||'').split(',').filter(Boolean).map(x=>`<span class="tag plain">${esc(x==='all'?'All':ifaceLabel(x))}</span>`).join('')||UI.DASH; break;
+      case 'cert': html=v?cv(certName(v)):defaultTxt(def); break;
+      case 'ca': html=v?cv(caName(v)):defaultTxt(def); break;
+      case 'pre': case 'b64': { const t=kind==='b64'?b64text(v):v;
+        html=t?`<div class="cv" style="width:100%;align-items:flex-start"><span class="t" style="white-space:pre-wrap;flex:1">${esc(t)}</span>${cpBtn(t)}</div>`:UI.DASH; break; }
+      case 'plain': case 'map': html=v?esc(shown(v)):defaultTxt(def); break;
+      case 'desc': html=v?UI.ctext(v):UI.DASH; break;
+      default: html=v?cv(shown(v)):defaultTxt(def);
+    }
+    return {label,html,path:tags.join(', ')};
+  }
+  const kvHtml=rows=>`<div class="kv">${rows.map(r=>
+    `<div class="k"${r.path?` title="${esc(r.path)}"`:''}>${esc(r.label)}</div><div class="v">${r.html}</div>`).join('')}</div>`;
+  /* Sections of field specs -> panels. A section is [heading, [specs...]]. */
+  const fieldPanels=(el,sections)=>sections.map(([head,specs])=>
+    `<div class="panel"><div class="panel-head">${esc(head)}</div>${kvHtml(specs.map(s=>field(el,s)))}</div>`).join('');
+  const specTags=sections=>new Set(sections.flatMap(([,specs])=>specs.flatMap(s=>Array.isArray(s[1])?s[1]:[s[1]])));
+  /* Fields stored in the config that the page does not list: shown so nothing is hidden. */
+  function otherFields(el,used,title='Other stored settings'){
+    const rows=[...el.children].filter(c=>!used.has(c.tagName)).map(c=>{
+      if(c.children.length){
+        const copy=c.cloneNode(true);
+        copy.querySelectorAll('*').forEach(x=>{ if(!x.children.length&&isSecretTag(x.tagName)&&x.textContent.trim()) x.textContent='[hidden]'; });
+        return {label:c.tagName,html:`<span class="mono" style="white-space:pre">${esc(prettyLines(copy).slice(1,-1).join('\n'))}</span>`,path:c.tagName};
+      }
+      const v=text(c); if(!v)return null;
+      return {label:c.tagName,html:isSecretTag(c.tagName)?UI.secret(v):cv(v),path:c.tagName};
+    }).filter(Boolean);
+    return rows.length?`<div class="panel"><div class="panel-head">${esc(title)}<span class="sub">raw tag names, not shown above</span></div>${kvHtml(rows)}</div>`:'';
+  }
+  /* In-page tab strip. tabs: [{name, count, html}] */
+  const tabbed=(prefix,tabs)=>{
+    const uid=prefix+'-'+Math.random().toString(36).slice(2,7); // unique ids per mounted pane
+    return `<div class="tabs">${tabs.map((t,i)=>`<div class="tab${i===0?' active':''}" data-tab="${uid}-${i}">${esc(t.name)}${t.count!=null?` <span class="cc">${t.count}</span>`:''}</div>`).join('')}</div>`+
+      tabs.map((t,i)=>`<div class="tabpane${i===0?' active':''}" id="${uid}-${i}">${t.html}</div>`).join('');
+  };
+  const pageHead=(title,sub,right='')=>`<div class="page-head"><div><h2 class="page-title">${title}</h2><p class="page-sub">${sub}</p></div>${right}</div>`;
 
   const PAGES=[];
   const addPage=(id,label,group,html,count)=>PAGES.push({id,label,group,html,count:count==null?null:count});
@@ -444,7 +393,9 @@ function buildPages(root){
     if(has(root,'unbound'))svc.push('DNS Resolver (Unbound)');
     if(has(root,'dnsmasq'))svc.push('DNS Forwarder (dnsmasq)');
     if(has(root,'dhcpd'))svc.push('DHCP Server');
-    if(has(root,'openvpn'))svc.push('OpenVPN');
+    if(has(root,'openvpn')&&childByTag(root,'openvpn').children.length)svc.push('OpenVPN');
+    if(childByTag(childByTag(root,'installedpackages'),'wireguard'))svc.push('WireGuard');
+    if(childrenByTag(childByTag(root,'ipsec'),'phase1').length)svc.push('IPsec');
     if(has(root,'snmpd'))svc.push('SNMP');
     if(has(root,'ntpd'))svc.push('NTP');
     addPage('summary','Overview','Overview',`
@@ -452,7 +403,7 @@ function buildPages(root){
       <p class="page-sub">Snapshot of this configuration backup.</p>
       <div class="cards">${cards}</div>
       <div class="panel"><div class="panel-head">Identification</div><div class="kv">
-        <div class="k">Hostname</div><div class="v">${dash(hostOf(root))}</div>
+        <div class="k">Hostname</div><div class="v">${dcv(hostOf(root))}</div>
         <div class="k">Config version</div><div class="v">${dash(tval(root,'version'))}</div>
         <div class="k">Last change</div><div class="v">${dash(tval(root,'lastchange'))}</div>
       </div></div>
@@ -467,11 +418,11 @@ function buildPages(root){
     const dns=childrenByTag(sys,'dnsserver').map(text).filter(Boolean);
     const webgui=childByTag(sys,'webgui');
     const rows=[
-      ['Hostname',dash(tval(sys,'hostname'))],
-      ['Domain',dash(tval(sys,'domain'))],
-      ['DNS servers',dns.length?dns.map(d=>`<span class="tag ip">${esc(d)}</span>`).join(''):'—'],
-      ['Timezone',dash(tval(sys,'timezone'))],
-      ['Time servers',dash(tval(sys,'timeservers'))],
+      ['Hostname',dcv(tval(sys,'hostname'))],
+      ['Domain',dcv(tval(sys,'domain'))],
+      ['DNS servers',addrTags(dns)],
+      ['Timezone',dcv(tval(sys,'timezone'))],
+      ['Time servers',addrTags(tval(sys,'timeservers').split(/\s+/).filter(Boolean))],
       ['Optimization',dash(tval(sys,'optimization'))],
       ['webGUI',webgui?esc((tval(webgui,'protocol')||'https')+(tval(webgui,'port')?':'+tval(webgui,'port'):'')):'—'],
       ['DNS allow override',has(sys,'dnsallowoverride')?'yes':'no'],
@@ -482,14 +433,14 @@ function buildPages(root){
     if(users.length){
       extra+=`<div class="panel"><div class="panel-head">Users<span class="sub">${users.length}</span></div>
       <table class="tbl"><thead><tr><th>Username</th><th>Full name</th><th>Groups</th><th>UID</th><th>Scope</th></tr></thead><tbody>${
-        users.map(u=>`<tr><td class="mono">${esc(tval(u,'name'))}</td><td>${dash(tval(u,'descr'))}</td>
+        users.map(u=>`<tr><td>${dcv(tval(u,'name'))}</td><td>${dash(tval(u,'descr'))}</td>
         <td>${childrenByTag(u,'groupname').map(g=>`<span class="tag">${esc(text(g))}</span>`).join('')||'—'}</td>
         <td class="mono">${dash(tval(u,'uid'))}</td><td>${dash(tval(u,'scope'))}</td></tr>`).join('')}</tbody></table></div>`;
     }
     if(groups.length){
       extra+=`<div class="panel"><div class="panel-head">Groups<span class="sub">${groups.length}</span></div>
       <table class="tbl"><thead><tr><th>Group</th><th>Description</th><th>Scope</th><th>GID</th><th>Privileges</th></tr></thead><tbody>${
-        groups.map(g=>`<tr><td class="mono">${esc(tval(g,'name'))}</td><td>${dash(tval(g,'description'))}</td>
+        groups.map(g=>`<tr><td>${dcv(tval(g,'name'))}</td><td>${dash(tval(g,'description'))}</td>
         <td>${dash(tval(g,'scope'))}</td><td class="mono">${dash(tval(g,'gid'))}</td>
         <td>${childrenByTag(g,'priv').map(p=>`<span class="tag">${esc(text(p))}</span>`).join('')||'—'}</td></tr>`).join('')}</tbody></table></div>`;
     }
@@ -506,27 +457,24 @@ function buildPages(root){
     const sys=childByTag(root,'system'); if(!sys)return;
     const at=path=>path.split('/').reduce((el,t)=>childByTag(el,t),root);
     const valAt=path=>text(at(path));
-    const defaultTxt=d=>`<span class="badge-off">default${d==null?'':' ('+esc(d)+')'}</span>`;
+    /* Rows are [label, html, path, secret, copyText]. copyText gets a copy button. */
     const tagList=(items,cls)=>items.length?items.map(x=>`<span class="tag ${cls||''}">${esc(x)}</span>`).join(''):defaultTxt();
-    const spaced=(path,cls)=>tagList(valAt(path).split(/\s+/).filter(Boolean),cls);
+    const spaced=(path,cls)=>{ const items=valAt(path).split(/\s+/).filter(Boolean);
+      return [tagList(items,cls),items.join(' ')]; };
+    const SP=(label,path,cls)=>{ const [html,copy]=spaced(path,cls); return [label,html,path,false,copy]; };
 
     /* Checkbox wording, not enabled/disabled: "Disable Firewall: enabled" reads backwards. */
-    const checked=b=>b?'<span class="badge-on">✔ checked</span>':'<span class="badge-off">not checked</span>';
     const F=(label,path)=>[label,checked(at(path)!==null),path];
     /* map turns stored values into the option names the UI shows */
     const V=(label,path,def,map)=>{
-      const v=valAt(path);
-      return [label,v?esc((map&&map[v])||v):defaultTxt(def),path];
+      const v=valAt(path), shown=v?((map&&map[v])||v):'';
+      return [label,v?esc(shown):defaultTxt(def),path,false,shown];
     };
     /* Never render the value: this page may be screenshared or printed. */
     const S=(label,path)=>[label,valAt(path)?'<span class="badge-on">set</span> (hidden)':'<span class="badge-off">not set</span>',path,true];
     /* Settings stored as enabled/disabled that are on when the tag is absent. */
     const onUnlessDisabled=(label,path)=>[label,checked(valAt(path)!=='disabled'),path];
 
-    const certName=ref=>{
-      const c=childrenByTag(root,'cert').find(x=>tval(x,'refid')===ref);
-      return c?(tval(c,'descr')||ref):ref;
-    };
     const natReflection=()=>{
       if(valAt('system/disablenatreflection'))return 'Disable';
       if(valAt('system/enablenatreflectionpurenat'))return 'Pure NAT';
@@ -544,7 +492,7 @@ function buildPages(root){
       {name:'Admin Access',sections:[
         ['webConfigurator',[
           V('Protocol','system/webgui/protocol','http'),
-          ['SSL/TLS Certificate',valAt('system/webgui/ssl-certref')?esc(certName(valAt('system/webgui/ssl-certref'))):defaultTxt(),'system/webgui/ssl-certref'],
+          ['SSL/TLS Certificate',valAt('system/webgui/ssl-certref')?esc(certName(valAt('system/webgui/ssl-certref'))):defaultTxt(),'system/webgui/ssl-certref',false,valAt('system/webgui/ssl-certref')?certName(valAt('system/webgui/ssl-certref')):''],
           V('TCP port','system/webgui/port',webPortDefault),
           V('Max Processes','system/webgui/max_procs',2),
           F('Disable webConfigurator redirect rule','system/webgui/disablehttpredirect'),
@@ -555,7 +503,7 @@ function buildPages(root){
           onUnlessDisabled('Roaming','system/webgui/roaming'),
           F('Disable webConfigurator anti-lockout rule','system/webgui/noantilockout'),
           F('Disable DNS Rebinding Checks','system/webgui/nodnsrebindcheck'),
-          ['Alternate Hostnames',spaced('system/webgui/althostnames'),'system/webgui/althostnames'],
+          SP('Alternate Hostnames','system/webgui/althostnames'),
           F('Disable HTTP_REFERER enforcement check','system/webgui/nohttpreferercheck'),
           F('Display page name first in browser tab','system/webgui/pagenamefirst'),
         ]],
@@ -569,7 +517,7 @@ function buildPages(root){
           V('Threshold','system/sshguard_threshold',30),
           V('Blocktime','system/sshguard_blocktime',120),
           V('Detection time','system/sshguard_detection_time',1800),
-          ['Pass list',spaced('system/sshguard_whitelist','ip'),'system/sshguard_whitelist'],
+          SP('Pass list','system/sshguard_whitelist','ip'),
         ]],
         ['Serial Communications',[
           F('Serial Terminal','system/enableserial'),
@@ -786,7 +734,7 @@ function buildPages(root){
     const panes=TABS.map((t,i)=>{
       const body=t.tunables?tunableHtml:t.sections.map(([head,rows],j)=>
         `<div class="panel"${j===0?' style="margin-top:12px"':''}><div class="panel-head">${esc(head)}</div>
-        <div class="kv">${rows.map(([k,v,path,secret])=>`<div class="k"${path?` title="${esc(path)}"`:''}>${esc(k)}</div><div class="v"><span class="advval">${v}</span>${secret?'':'<button type="button" class="copybtn" title="Copy this value">Copy</button>'}</div>`).join('')}</div></div>`).join('');
+        <div class="kv">${rows.map(([k,v,path,secret,copy])=>`<div class="k"${path?` title="${esc(path)}"`:''}>${esc(k)}</div><div class="v">${!secret&&copy?`<span class="cv"><span class="t">${v}</span>${cpBtn(copy)}</span>`:v}</div>`).join('')}</div></div>`).join('');
       return `<div class="tabpane${i===0?' active':''}" id="adv-${uid}-${i}">${body}</div>`;
     }).join('');
     addPage('advanced','Advanced','System',`
@@ -805,13 +753,16 @@ function buildPages(root){
       const ip6=tval(intf,'ipaddrv6'),sub6=tval(intf,'subnetv6');
       const rows=[
         ['Interface id',esc(key)],
-        ['Physical / assign',dash(tval(intf,'if'))],
+        ['Description',dtx(tval(intf,'descr'))],
+        ['Physical / assign',dcv(tval(intf,'if'))],
         ['Status',onoff(has(intf,'enable'))],
-        ['IPv4 address',ip?(ip==='dhcp'?'DHCP':esc(ip+(sub?'/'+sub:''))):'—'],
-        ['IPv6 address',ip6?((ip6==='dhcp6'||ip6==='track6')?esc(ip6):esc(ip6+(sub6?'/'+sub6:''))):'—'],
-        ['Gateway',dash(tval(intf,'gateway'))],
+        /* Address and prefix copy separately: the pfSense form has a field and a CIDR dropdown. */
+        ['IPv4 address',ip?(ip==='dhcp'?'DHCP':cv(ip)+(sub?` <span class="muted">/ </span>${cv(sub)}`:'')):UI.DASH],
+        ['IPv6 address',ip6?((ip6==='dhcp6'||ip6==='track6')?esc(ip6):cv(ip6)+(sub6?` <span class="muted">/ </span>${cv(sub6)}`:'')):UI.DASH],
+        ['Gateway',dcv(tval(intf,'gateway'))],
         ['Block private / bogons',(has(intf,'blockpriv')?'yes':'no')+' / '+(has(intf,'blockbogons')?'yes':'no')],
-        ['MAC / MTU',esc((tval(intf,'spoofmac')||'—')+' / '+(tval(intf,'mtu')||'default'))],
+        ['Spoof MAC',dcv(tval(intf,'spoofmac'))],
+        ['MTU / MSS',esc((tval(intf,'mtu')||'default')+' / '+(tval(intf,'mss')||'default'))],
       ];
       return `<div class="panel"><div class="panel-head">${esc(descr)} <span class="tag">${esc(key)}</span><span class="sub">${esc(tval(intf,'if'))}</span></div>
         <div class="kv">${rows.map(([k,v])=>`<div class="k">${esc(k)}</div><div class="v">${v}</div>`).join('')}</div></div>`;
@@ -851,12 +802,12 @@ function buildPages(root){
         return `<tr class="${disabled?'rule-disabled':''}" data-search="${esc(search)}">
           <td class="col-icon" title="${esc(type)}${disabled?' (disabled)':''}">${icon}</td>
           <td>${fmtProto(r)}<br>${ipProtoTag(r)}</td>
-          <td class="mono">${esc(fmtEndpoint(src))}</td>
-          <td class="mono nowrap">${esc(fmtPort(src))}</td>
-          <td class="mono">${esc(fmtEndpoint(dst))}</td>
-          <td class="mono nowrap">${esc(fmtPort(dst))}</td>
-          <td class="nowrap">${esc(tval(r,'gateway')||'*')}</td>
-          <td>${dash(tval(r,'descr'))}${has(r,'log')?' <span class="tag">log</span>':''}${tval(r,'sched')?` <span class="tag">sched: ${esc(tval(r,'sched'))}</span>`:''}</td>
+          <td class="mono">${epCell(src)}</td>
+          <td class="mono nowrap">${portCell(src)}</td>
+          <td class="mono">${epCell(dst)}</td>
+          <td class="mono nowrap">${portCell(dst)}</td>
+          <td class="nowrap">${tval(r,'gateway')?cv(tval(r,'gateway')):'*'}</td>
+          <td>${dtx(tval(r,'descr'))}${has(r,'log')?' <span class="tag plain">log</span>':''}${tval(r,'sched')?` <span class="tag plain">sched: ${esc(tval(r,'sched'))}</span>`:''}</td>
         </tr>`;
       }).join(''):`<tr><td colspan="8" class="empty">No rules on this interface.</td></tr>`;
       return `<div class="tabpane${i===0?' active':''}" id="fw-${uid}-${i}">
@@ -868,7 +819,7 @@ function buildPages(root){
     addPage('firewall','Rules','Firewall',`
       <h2 class="page-title">Firewall / Rules</h2>
       <p class="page-sub">${rules.length} rule${rules.length!==1?'s':''} · ${IC.pass} pass &nbsp; ${IC.block} block &nbsp; ${IC.reject} reject</p>
-      <div class="tabs">${tabBar}<div class="filter"><input class="fwFilter" placeholder="filter rows…"></div></div>${panes}`,rules.length);
+      <div class="tabs">${tabBar}<div class="filter"><input type="search" class="fwFilter" placeholder="filter rows…"></div></div>${panes}`,rules.length);
   })();
 
   /* NAT */
@@ -885,12 +836,12 @@ function buildPages(root){
       pf.map(r=>`<tr class="${has(r,'disabled')?'rule-disabled':''}">
         <td class="nowrap">${esc(ifaceLabel(tval(r,'interface')))}</td>
         <td>${(tval(r,'protocol')||'*').toUpperCase()}</td>
-        <td class="mono">${esc(fmtEndpoint(childByTag(r,'source')))}</td>
-        <td class="mono">${esc(fmtEndpoint(childByTag(r,'destination')))}</td>
-        <td class="mono nowrap">${esc(fmtPort(childByTag(r,'destination')))}</td>
-        <td class="mono">${dash(tval(r,'target'))}</td>
-        <td class="mono nowrap">${dash(tval(r,'local-port'))}</td>
-        <td>${dash(tval(r,'descr'))}</td></tr>`).join('')}</tbody></table></div>`;
+        <td class="mono">${epCell(childByTag(r,'source'))}</td>
+        <td class="mono">${epCell(childByTag(r,'destination'))}</td>
+        <td class="mono nowrap">${portCell(childByTag(r,'destination'))}</td>
+        <td class="mono">${dcv(tval(r,'target'))}</td>
+        <td class="mono nowrap">${dcv(tval(r,'local-port'))}</td>
+        <td>${dtx(tval(r,'descr'))}</td></tr>`).join('')}</tbody></table></div>`;
     }
     if(ob.length){
       html+=`<div class="panel"><div class="panel-head">Outbound NAT<span class="sub">mode: ${esc(tval(obWrap,'mode')||'automatic')} · ${ob.length} rule(s)</span></div>
@@ -898,10 +849,10 @@ function buildPages(root){
       ob.map(r=>`<tr>
         <td class="nowrap">${esc(ifaceLabel(tval(r,'interface')))}</td>
         <td>${(tval(r,'protocol')||'*').toUpperCase()}</td>
-        <td class="mono">${esc(tval(childByTag(r,'source'),'network')||fmtEndpoint(childByTag(r,'source')))}</td>
-        <td class="mono">${esc(fmtEndpoint(childByTag(r,'destination')))}</td>
-        <td class="mono">${dash(tval(r,'target'))}</td>
-        <td>${dash(tval(r,'descr'))}</td></tr>`).join('')}</tbody></table></div>`;
+        <td class="mono">${tval(childByTag(r,'source'),'network')?cv(tval(childByTag(r,'source'),'network')):epCell(childByTag(r,'source'))}</td>
+        <td class="mono">${epCell(childByTag(r,'destination'))}</td>
+        <td class="mono">${dcv(tval(r,'target'))}</td>
+        <td>${dtx(tval(r,'descr'))}</td></tr>`).join('')}</tbody></table></div>`;
     }
     addPage('nat','NAT','Firewall',`<h2 class="page-title">Firewall / NAT</h2>
       <p class="page-sub">Address translation rules.</p>${html}`,pf.length+ob.length);
@@ -915,13 +866,12 @@ function buildPages(root){
       const type=tval(a,'type');
       const addrs=(tval(a,'address')||'').split(/\s+/).filter(Boolean);
       const details=(tval(a,'detail')||'').split('||');
-      const vals=addrs.map((v,i)=>`<span class="tag ${type==='port'?'':'ip'}" title="${esc(details[i]||'')}">${esc(v)}</span>`).join('');
-      return `<tr><td class="mono">${esc(tval(a,'name'))}</td><td><span class="tag">${esc(type)}</span></td>
-        <td>${vals||'—'}</td><td>${dash(tval(a,'descr'))}</td></tr>`;
+      return `<tr><td class="nowrap">${dcv(tval(a,'name'))}</td><td><span class="tag plain">${esc(type)}</span></td>
+        <td>${addrTags(addrs,details)}</td><td>${dtx(tval(a,'descr'))}</td></tr>`;
     }).join('');
     addPage('aliases','Aliases','Firewall',`
       <h2 class="page-title">Firewall / Aliases</h2>
-      <p class="page-sub">Named groups of hosts, networks or ports reused across rules.</p>
+      <p class="page-sub">Named groups of hosts, networks or ports reused across rules. Copy one entry, or all of them one per line. Hover an entry for its description.</p>
       <div class="panel"><div class="panel-head">Aliases<span class="sub">${aliases.length}</span></div>
       <table class="tbl"><thead><tr><th>Name</th><th>Type</th><th>Values</th><th>Description</th></tr></thead><tbody>${rows}</tbody></table></div>`,aliases.length);
   })();
@@ -936,17 +886,17 @@ function buildPages(root){
       const maps=childrenByTag(s,'staticmap');
       const rows=[
         ['Status',onoff(has(s,'enable'))],
-        ['Range',(from||to)?esc(`${from} → ${to}`):'—'],
-        ['Gateway',dash(tval(s,'gateway'))],
-        ['DNS servers',dash(childrenByTag(s,'dnsserver').map(text).filter(Boolean).join(', '))],
-        ['Domain',dash(tval(s,'domain'))],
+        ['Range',(from||to)?`${dcv(from)} → ${dcv(to)}`:UI.DASH],
+        ['Gateway',dcv(tval(s,'gateway'))],
+        ['DNS servers',addrTags(childrenByTag(s,'dnsserver').map(text).filter(Boolean))],
+        ['Domain',dcv(tval(s,'domain'))],
         ['Lease default / max',esc((tval(s,'defaultleasetime')||'—')+' / '+(tval(s,'maxleasetime')||'—'))],
       ];
       let mapHtml='';
       if(maps.length){
         mapHtml=`<table class="tbl"><thead><tr><th>MAC</th><th>IP</th><th>Hostname</th><th>Description</th></tr></thead><tbody>${
-          maps.map(m=>`<tr><td class="mono">${esc(tval(m,'mac'))}</td><td class="mono">${dash(tval(m,'ipaddr'))}</td>
-          <td class="mono">${dash(tval(m,'hostname'))}</td><td>${dash(tval(m,'descr'))}</td></tr>`).join('')}</tbody></table>`;
+          maps.map(m=>`<tr><td>${dcv(tval(m,'mac'))}</td><td>${dcv(tval(m,'ipaddr'))}</td>
+          <td>${dcv(tval(m,'hostname'))}</td><td>${dtx(tval(m,'descr'))}</td></tr>`).join('')}</tbody></table>`;
       }
       return `<div class="panel"><div class="panel-head">${esc(ifaceLabel(s.tagName))} <span class="tag">${esc(s.tagName)}</span>${maps.length?`<span class="sub">${maps.length} static mapping(s)</span>`:''}</div>
         <div class="kv">${rows.map(([k,v])=>`<div class="k">${esc(k)}</div><div class="v">${v}</div>`).join('')}</div>${mapHtml}</div>`;
@@ -956,47 +906,433 @@ function buildPages(root){
       <p class="page-sub">Per-interface DHCP scopes and static mappings.</p>${blocks}`,scopes.length);
   })();
 
-  /* Unbound */
+  /* DNS Resolver: the General / Advanced / Access Lists tabs of services_unbound*.php.
+     Unbound checkboxes are stored as tags that are present (on) or absent (off). */
   (function(){
     const u=childByTag(root,'unbound'); if(!u)return;
-    const rows=[
-      ['Enable',onoff(has(u,'enable'))],
-      ['Listen port',esc(tval(u,'port')||'53')],
-      ['Network interfaces',(tval(u,'active_interface')||'all').split(',').map(x=>`<span class="tag">${esc(x)}</span>`).join('')],
-      ['Outgoing interfaces',(tval(u,'outgoing_interface')||'all').split(',').map(x=>`<span class="tag">${esc(x)}</span>`).join('')],
-      ['System domain local zone',esc(tval(u,'system_domain_local_zone_type')||'transparent')],
-      ['DNSSEC',onoff(has(u,'dnssec'))],
-      ['DNS query forwarding',onoff(has(u,'forwarding'))],
-      ['DHCP registration',has(u,'regdhcp')?'yes':'no'],
-      ['Static DHCP registration',has(u,'regdhcpstatic')?'yes':'no'],
+    const GENERAL=[
+      ['General DNS Resolver Options',[
+        ['Enable DNS resolver','enable','flag'],
+        ['Listen Port','port','text','53'],
+        ['Enable SSL/TLS Service','enablessl','flag'],
+        ['SSL/TLS Certificate','sslcertref','cert'],
+        ['SSL/TLS Listen Port','tlsport','text','853'],
+        ['Network Interfaces','active_interface','ifaces','all'],
+        ['Outgoing Network Interfaces','outgoing_interface','ifaces','all'],
+        ['Strict Outgoing Network Interface Binding','strictout','flag'],
+        ['System Domain Local Zone Type','system_domain_local_zone_type','plain','transparent'],
+        ['DNSSEC','dnssec','flag'],
+        ['Python Module','python','flag'],
+        ['Python Module Order','python_order','plain'],
+        ['Python Module Script','python_script','text'],
+        ['DNS Query Forwarding','forwarding','flag'],
+        ['Use SSL/TLS for outgoing DNS Queries to Forwarding Servers','forward_tls_upstream','flag'],
+        ['DHCP Registration','regdhcp','flag'],
+        ['Static DHCP','regdhcpstatic','flag'],
+        ['OpenVPN Clients','regovpnclients','flag'],
+        ['Custom options','custom_options','b64'],
+      ]],
     ];
-    const kv=rows.map(([k,v])=>`<div class="k">${esc(k)}</div><div class="v">${v}</div>`).join('');
-    const custom=tval(u,'custom_options');
-    let extra=custom?`<div class="panel"><div class="panel-head">Custom options</div><div class="kv"><div class="v" style="grid-column:1/-1">${esc(custom)}</div></div></div>`:'';
-    const hosts=childrenByTag(u,'hosts');
+    const ADVANCED=[
+      ['Advanced Privacy Options',[
+        ['Hide Identity','hideidentity','flag'],
+        ['Hide Version','hideversion','flag'],
+        ['Query Name Minimization','qname-minimisation','flag'],
+        ['Strict Query Name Minimization','qname-minimisation-strict','flag'],
+      ]],
+      ['Advanced Resolver Options',[
+        ['Prefetch Support','prefetch','flag'],
+        ['Prefetch DNS Key Support','prefetchkey','flag'],
+        ['Harden DNSSEC Data','dnssecstripped','flag'],
+        ['Serve Expired','dnsrecordcache','flag'],
+        ['Aggressive NSEC','aggressivensec','flag'],
+        ['Message Cache Size (MB)','msgcachesize','text','4'],
+        ['Outgoing TCP Buffers','outgoing_num_tcp','text','10'],
+        ['Incoming TCP Buffers','incoming_num_tcp','text','10'],
+        ['EDNS Buffer Size','edns_buffer_size','text','auto'],
+        ['Number of Queries per Thread','num_queries_per_thread','text','512'],
+        ['Jostle Timeout (ms)','jostle_timeout','text','200'],
+        ['Maximum TTL for RRsets and Messages (s)','cache_max_ttl','text','86400'],
+        ['Minimum TTL for RRsets and Messages (s)','cache_min_ttl','text','0'],
+        ['TTL for Host Cache Entries (s)','infra_host_ttl','text','900'],
+        ['Keep Probing','infra_keep_probing','flag'],
+        ['Number of Hosts to Cache','infra_cache_numhosts','text','10000'],
+        ['Unwanted Reply Threshold','unwanted_reply_threshold','text','disabled'],
+        ['Log Level','log_verbosity','text','1'],
+        ['Disable Auto-added Access Control','disable_auto_added_access_control','flag'],
+        ['Disable Auto-added Host Entries','disable_auto_added_host_entries','flag'],
+        ['Experimental Bit 0x20 Support','use_caps','flag'],
+        ['DNS64 Support','dns64','flag'],
+        ['DNS64 Prefix','dns64prefix','text'],
+        ['DNS64 Netmask','dns64netmask','text'],
+      ]],
+    ];
+    const hosts=childrenByTag(u,'hosts'), doms=childrenByTag(u,'domainoverrides'), acls=childrenByTag(u,'acls');
+    let overrides='';
     if(hosts.length){
-      extra+=`<div class="panel"><div class="panel-head">Host Overrides<span class="sub">${hosts.length}</span></div>
-      <table class="tbl"><thead><tr><th>Host</th><th>Domain</th><th>IP</th><th>Description</th><th>Aliases</th></tr></thead><tbody>${
+      overrides+=`<div class="panel"><div class="panel-head">Host Overrides<span class="sub">${hosts.length}</span></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Host</th><th>Parent domain</th><th>IP addresses</th><th>Description</th><th>Additional names</th></tr></thead><tbody>${
       hosts.map(h=>{
         const aw=childByTag(h,'aliases');
-        const items=aw?childrenByTag(aw,'item'):[];
-        const al=items.map(it=>`${esc(tval(it,'host'))}.${esc(tval(it,'domain'))}`).join('<br>');
-        return `<tr><td class="mono">${dash(tval(h,'host'))}</td><td class="mono">${esc(tval(h,'domain'))}</td>
-          <td class="mono">${(tval(h,'ip')||'').split(',').map(x=>`<span class="tag ip">${esc(x)}</span>`).join('')||'—'}</td>
-          <td>${dash(tval(h,'descr'))}</td><td class="mono">${al||'—'}</td></tr>`;
-      }).join('')}</tbody></table></div>`;
+        const items=(aw?childrenByTag(aw,'item'):[]).filter(it=>tval(it,'host'));
+        const al=items.map(it=>cv(`${tval(it,'host')}.${tval(it,'domain')}`)).join('<br>');
+        return `<tr><td>${dcv(tval(h,'host'))}</td><td>${dcv(tval(h,'domain'))}</td>
+          <td>${addrTags((tval(h,'ip')||'').split(',').filter(Boolean))}</td>
+          <td>${dtx(tval(h,'descr'))}</td><td>${al||UI.DASH}</td></tr>`;
+      }).join('')}</tbody></table></div></div>`;
     }
-    const doms=childrenByTag(u,'domainoverrides');
     if(doms.length){
-      extra+=`<div class="panel"><div class="panel-head">Domain Overrides<span class="sub">${doms.length}</span></div>
-      <table class="tbl"><thead><tr><th>Domain</th><th>Lookup server IP</th><th>Description</th></tr></thead><tbody>${
-      doms.map(dv=>`<tr><td class="mono">${esc(tval(dv,'domain'))}</td><td class="mono">${esc(tval(dv,'ip'))}</td><td>${dash(tval(dv,'descr'))}</td></tr>`).join('')}</tbody></table></div>`;
+      overrides+=`<div class="panel"><div class="panel-head">Domain Overrides<span class="sub">${doms.length}</span></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Domain</th><th>Lookup server IP</th><th>TLS</th><th>Description</th></tr></thead><tbody>${
+      doms.map(dv=>`<tr><td>${dcv(tval(dv,'domain'))}</td><td>${addrTags((tval(dv,'ip')||'').split(',').filter(Boolean))}</td>
+        <td>${has(dv,'forward_tls_upstream')?'yes':'—'}${tval(dv,'tls_hostname')?' '+cv(tval(dv,'tls_hostname')):''}</td>
+        <td>${dtx(tval(dv,'descr'))}</td></tr>`).join('')}</tbody></table></div></div>`;
     }
-    addPage('unbound','DNS Resolver','Services',`
-      <h2 class="page-title">Services / DNS Resolver <span class="tag">Unbound</span></h2>
-      <p class="page-sub">Recursive/forwarding DNS resolver configuration.</p>
-      <div class="panel"><div class="panel-head">General Settings</div><div class="kv">${kv}</div></div>${extra}`,
+    const aclHtml=acls.length?`<div class="panel"><div class="panel-head">Access Lists<span class="sub">${acls.length}</span></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Action</th><th>Networks</th><th>Description</th></tr></thead><tbody>${
+      acls.map(a=>{
+        const rows=childrenByTag(a,'row');
+        const nets=rows.map(r=>tval(r,'acl_network')+(tval(r,'mask')?'/'+tval(r,'mask'):''));
+        return `<tr><td>${dcv(tval(a,'aclname'))}</td><td><span class="tag plain">${esc(tval(a,'aclaction'))}</span></td>
+          <td>${addrTags(nets,rows.map(r=>tval(r,'description')))}</td><td>${dtx(tval(a,'description'))}</td></tr>`;
+      }).join('')}</tbody></table></div></div>`
+      :'<div class="panel"><div class="empty">No access lists. pfSense adds the local networks automatically unless that is disabled under Advanced.</div></div>';
+    const used=new Set([...specTags(GENERAL),...specTags(ADVANCED),'hosts','domainoverrides','acls']);
+    addPage('unbound','DNS Resolver','Services',
+      pageHead('Services / DNS Resolver <span class="tag plain">Unbound</span>',
+        '"default" means the setting is not stored, so pfSense uses its default. Hover a label to see its config tag.')+
+      tabbed('unb',[
+        {name:'General Settings',html:fieldPanels(u,GENERAL)+overrides},
+        {name:'Advanced Settings',html:fieldPanels(u,ADVANCED)+otherFields(u,used)},
+        {name:'Access Lists',count:acls.length,html:aclHtml},
+      ]),
       hosts.length+doms.length||null);
+  })();
+
+  /* OpenVPN: servers, clients and client specific overrides. Checkboxes are stored as "yes". */
+  (function(){
+    const ov=childByTag(root,'openvpn'); if(!ov)return;
+    const servers=childrenByTag(ov,'openvpn-server'), clients=childrenByTag(ov,'openvpn-client'), cscs=childrenByTag(ov,'openvpn-csc');
+    if(!servers.length&&!clients.length&&!cscs.length)return;
+    const MODE={server_tls:'Remote Access (SSL/TLS)',server_user:'Remote Access (User Auth)',
+      server_tls_user:'Remote Access (SSL/TLS + User Auth)',p2p_tls:'Peer to Peer (SSL/TLS)',p2p_shared_key:'Peer to Peer (Shared Key)'};
+    const TLS_TYPE={auth:'TLS Authentication',crypt:'TLS Encryption and Authentication','crypt-v2':'TLS Encryption and Authentication (v2)'};
+    const PING={keepalive:'keepalive',ping:'ping'};
+    const crypto=role=>['Cryptographic Settings',[
+      ['TLS Key','tls','secret'],
+      ['TLS Key Usage Mode','tls_type','map','',TLS_TYPE],
+      ['TLS keydir direction','tlsauth_keydir','plain','default'],
+      ['Shared Key','shared_key','secret'],
+      [role==='server'?'Peer Certificate Authority':'Peer Certificate Authority','caref','ca'],
+      ['Peer Certificate Revocation list','crlref','plain'],
+      ['OCSP URL','ocspurl','text'],
+      [role==='server'?'Server Certificate':'Client Certificate','certref','cert'],
+      ['DH Parameter Length','dh_length','plain'],
+      ['ECDH Curve','ecdh_curve','plain'],
+      ['Data Encryption Algorithms','data_ciphers','list'],
+      ['Fallback Data Encryption Algorithm','data_ciphers_fallback','plain'],
+      ['Auth digest algorithm','digest','plain'],
+      ['Certificate Depth','cert_depth','plain'],
+      ['Strict User-CN Matching','strictusercn','yes'],
+      ['Client Certificate Key Usage Validation','remote_cert_tls','yes'],
+    ]];
+    const pingSection=['Ping settings',[
+      ['Inactive (s)','inactive_seconds','plain'],
+      ['Ping method','ping_method','map','',PING],
+      ['Keepalive interval / timeout',['keepalive_interval','keepalive_timeout'],'multi'],
+      ['Ping seconds','ping_seconds','plain'],
+      ['Ping restart or exit','ping_action','plain'],
+      ['Ping restart or exit seconds','ping_action_seconds','plain'],
+    ]];
+    const SERVER=[
+      ['General Information',[
+        ['Description','description','desc'],
+        ['Disabled','disable','yes'],
+        ['Server mode','mode','map','',MODE],
+        ['Backend for authentication','authmode','list'],
+        ['Data Channel Offload (DCO)','dco','plain'],
+        ['Device mode','dev_mode','plain'],
+        ['Protocol','protocol','plain'],
+        ['Interface','interface','iface'],
+        ['Local port','local_port','text','1194'],
+      ]],
+      crypto('server'),
+      ['Tunnel Settings',[
+        ['IPv4 Tunnel Network','tunnel_network','nets'],
+        ['IPv6 Tunnel Network','tunnel_networkv6','nets'],
+        ['Redirect IPv4 Gateway','gwredir','yes'],
+        ['Redirect IPv6 Gateway','gwredir6','yes'],
+        ['IPv4 Local network(s)','local_network','nets'],
+        ['IPv6 Local network(s)','local_networkv6','nets'],
+        ['IPv4 Remote network(s)','remote_network','nets'],
+        ['IPv6 Remote network(s)','remote_networkv6','nets'],
+        ['Concurrent connections','maxclients','text'],
+        ['Connections per client','connlimit','text'],
+        ['Allow Compression','allow_compression','plain'],
+        ['Compression','compression','plain'],
+        ['Push Compression','compression_push','yes'],
+        ['Type-of-Service','passtos','yes'],
+        ['Inter-client communication','client2client','yes'],
+        ['Duplicate Connection','duplicate_cn','yes'],
+        ['Dynamic IP','dynamic_ip','yes'],
+        ['Topology','topology','plain'],
+      ]],
+      ['Client Settings',[
+        ['Username as Common Name','username_as_common_name','plain'],
+        ['DNS Default Domain','dns_domain','text'],
+        ['DNS Servers',['dns_server1','dns_server2','dns_server3','dns_server4'],'multi'],
+        ['Block Outside DNS','push_blockoutsidedns','yes'],
+        ['Force DNS cache update','push_register_dns','yes'],
+        ['NTP Servers',['ntp_server1','ntp_server2'],'multi'],
+        ['NetBIOS enable','netbios_enable','yes'],
+        ['WINS servers',['wins_server1','wins_server2'],'multi'],
+      ]],
+      pingSection,
+      ['Advanced Configuration',[
+        ['Custom options','custom_options','pre'],
+        ['UDP Fast I/O','udp_fast_io','yes'],
+        ['Exit Notify','exit_notify','plain'],
+        ['Send/Receive Buffer','sndrcvbuf','plain'],
+        ['Gateway creation','create_gw','plain'],
+        ['Verbosity level','verbosity_level','plain'],
+      ]],
+    ];
+    const CLIENT=[
+      ['General Information',[
+        ['Description','description','desc'],
+        ['Disabled','disable','yes'],
+        ['Server mode','mode','map','',MODE],
+        ['Device mode','dev_mode','plain'],
+        ['Protocol','protocol','plain'],
+        ['Interface','interface','iface'],
+        ['Local port','local_port','text'],
+        ['Server host or address','server_addr','text'],
+        ['Server port','server_port','text'],
+        ['Proxy host or address','proxy_addr','text'],
+        ['Proxy port','proxy_port','text'],
+        ['Proxy Authentication','proxy_authtype','plain'],
+        ['Proxy username','proxy_user','text'],
+        ['Proxy password','proxy_passwd','secret'],
+      ]],
+      ['User Authentication Settings',[
+        ['Username','auth_user','text'],
+        ['Password','auth_pass','secret'],
+        ['Authentication Retry','auth_retry_none','yes'],
+      ]],
+      crypto('client'),
+      ['Tunnel Settings',[
+        ['IPv4 Tunnel Network','tunnel_network','nets'],
+        ['IPv6 Tunnel Network','tunnel_networkv6','nets'],
+        ['IPv4 Remote network(s)','remote_network','nets'],
+        ['IPv6 Remote network(s)','remote_networkv6','nets'],
+        ['Limit outgoing bandwidth','use_shaper','text'],
+        ['Allow Compression','allow_compression','plain'],
+        ['Compression','compression','plain'],
+        ['Topology','topology','plain'],
+        ['Type-of-Service','passtos','yes'],
+        ["Don't pull routes",'route_no_pull','yes'],
+        ["Don't add/remove routes",'route_no_exec','yes'],
+        ['Pull DNS','dns_add','yes'],
+      ]],
+      pingSection,
+      ['Advanced Configuration',[
+        ['Custom options','custom_options','pre'],
+        ['UDP Fast I/O','udp_fast_io','yes'],
+        ['Exit Notify','exit_notify','plain'],
+        ['Send/Receive Buffer','sndrcvbuf','plain'],
+        ['Gateway creation','create_gw','plain'],
+        ['Verbosity level','verbosity_level','plain'],
+      ]],
+    ];
+    const serverName=id=>{ const s=servers.find(x=>tval(x,'vpnid')===id); return s?(tval(s,'description')||'server '+id):'server '+id; };
+    const CSC=[
+      ['General Information',[
+        ['Description','description','desc'],
+        ['Disable','disable','yes'],
+        ['Common Name','common_name','text'],
+        ['Connection blocking','block','yes'],
+      ]],
+      ['Tunnel Settings',[
+        ['IPv4 Tunnel Network','tunnel_network','nets'],
+        ['IPv6 Tunnel Network','tunnel_networkv6','nets'],
+        ['IPv4 Local Network/s','local_network','nets'],
+        ['IPv6 Local Network/s','local_networkv6','nets'],
+        ['IPv4 Remote Network/s','remote_network','nets'],
+        ['IPv6 Remote Network/s','remote_networkv6','nets'],
+        ['Redirect Gateway','gwredir','yes'],
+      ]],
+      ['Client Settings',[
+        ['Server Definitions','push_reset','yes'],
+        ['DNS Default Domain','dns_domain','text'],
+        ['DNS Servers',['dns_server1','dns_server2','dns_server3','dns_server4'],'multi'],
+        ['NTP Servers',['ntp_server1','ntp_server2'],'multi'],
+        ['NetBIOS enable','netbios_enable','yes'],
+        ['Custom options','custom_options','pre'],
+      ]],
+    ];
+    const item=(el,spec,title,tag,extraUsed=[])=>
+      `<h3 class="inst-title">${title}${tag?`<span class="muted">${tag}</span>`:''}</h3>`+
+      fieldPanels(el,spec)+otherFields(el,new Set([...specTags(spec),...extraUsed]));
+    const block=(list,spec,label,extraUsed,headOf)=>list.length
+      ?list.map(el=>item(el,spec,...headOf(el),extraUsed)).join('')
+      :`<div class="panel"><div class="empty">No ${label} in this config.</div></div>`;
+    const tabs=[];
+    if(servers.length) tabs.push({name:'Servers',count:servers.length,html:block(servers,SERVER,'servers',['vpnid'],
+      s=>[`${esc(tval(s,'description')||'Server')} ${tval(s,'disable')==='yes'?'<span class="tag plain">disabled</span>':''}`,
+          `vpnid ${esc(tval(s,'vpnid'))} · ${esc(tval(s,'protocol'))} ${esc(tval(s,'local_port'))} · ${esc(ifaceLabel(tval(s,'interface')))}`])});
+    if(clients.length) tabs.push({name:'Clients',count:clients.length,html:block(clients,CLIENT,'clients',['vpnid'],
+      c=>[esc(tval(c,'description')||'Client'),`vpnid ${esc(tval(c,'vpnid'))} · ${esc(tval(c,'server_addr'))}:${esc(tval(c,'server_port'))}`])});
+    if(cscs.length) tabs.push({name:'Client Specific Overrides',count:cscs.length,html:block(cscs,CSC,'overrides',['server_list'],
+      c=>[esc(tval(c,'common_name')||'Override'),
+          'servers: '+esc((tval(c,'server_list')||'all').split(',').filter(Boolean).map(serverName).join(', ')||'all')])});
+    addPage('openvpn','OpenVPN','VPN',
+      pageHead('VPN / OpenVPN','Each instance follows the sections of the pfSense edit page. Keys and passwords are hidden until you show them.',UI.secretToggle())+
+      tabbed('ovpn',tabs),servers.length+clients.length+cscs.length);
+  })();
+
+  /* WireGuard (package): settings live under installedpackages/wireguard. */
+  (function(){
+    const wg=childByTag(childByTag(root,'installedpackages'),'wireguard'); if(!wg)return;
+    const cfg=childByTag(wg,'config');
+    const tunnels=childrenByTag(childByTag(wg,'tunnels'),'item');
+    const peers=childrenByTag(childByTag(wg,'peers'),'item');
+    const on=v=>/^(yes|on|enabled|true)$/i.test(v);
+    const enabledTag=v=>on(v)?'<span class="badge-on">✔ enabled</span>':'<span class="badge-off">disabled</span>';
+    /* allowedips / addresses: rows of address + mask + descr */
+    const cidrs=el=>{
+      const rows=childrenByTag(childByTag(el,'allowedips')||childByTag(el,'addresses'),'row');
+      return {vals:rows.map(r=>tval(r,'address')+(tval(r,'mask')?'/'+tval(r,'mask'):'')),titles:rows.map(r=>tval(r,'descr'))};
+    };
+    const peerTable=list=>list.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr>
+        <th>Description</th><th>Enabled</th><th>Endpoint</th><th>Port</th><th>Keepalive</th><th>Allowed IPs</th><th>Public key</th><th>Pre-shared key</th></tr></thead><tbody>${
+      list.map(p=>{ const a=cidrs(p);
+        return `<tr><td>${dtx(tval(p,'descr'))}</td><td class="nowrap">${enabledTag(tval(p,'enabled'))}</td>
+          <td>${tval(p,'endpoint')?cv(tval(p,'endpoint')):'<span class="muted">dynamic</span>'}</td>
+          <td>${dcv(tval(p,'port'))}</td><td>${dash(tval(p,'persistentkeepalive'))}</td>
+          <td>${addrTags(a.vals,a.titles)}</td>
+          <td class="mono">${dcv(tval(p,'publickey'))}</td><td>${UI.secret(tval(p,'presharedkey'))}</td></tr>`;
+      }).join('')}</tbody></table></div>`:'<div class="empty">No peers on this tunnel.</div>';
+    const tunnelHtml=tunnels.map(t=>{
+      const name=tval(t,'name'), a=cidrs(t);
+      const mine=peers.filter(p=>tval(p,'tun')===name);
+      const rows=[
+        {label:'Enabled',html:enabledTag(tval(t,'enabled'))},
+        {label:'Description',html:dtx(tval(t,'descr'))},
+        {label:'Listen port',html:dcv(tval(t,'listenport'))},
+        {label:'Interface addresses',html:addrTags(a.vals,a.titles)},
+        {label:'MTU',html:tval(t,'mtu')?esc(tval(t,'mtu')):defaultTxt()},
+        {label:'Public key',html:dcv(tval(t,'publickey'))},
+        {label:'Private key',html:UI.secret(tval(t,'privatekey'))},
+      ];
+      return `<div class="panel"><div class="panel-head">${esc(name)} <span class="tag plain">${esc(tval(t,'descr')||'tunnel')}</span><span class="sub">${mine.length} peer${mine.length!==1?'s':''}</span></div>
+        ${kvHtml(rows)}<div class="subhead">Peers</div>${peerTable(mine)}</div>`;
+    }).join('');
+    const orphans=peers.filter(p=>!tunnels.some(t=>tval(t,'name')===tval(p,'tun')));
+    const orphanHtml=orphans.length?`<div class="panel"><div class="panel-head">Peers on unknown tunnels<span class="sub">${orphans.length}</span></div>${peerTable(orphans)}</div>`:'';
+    const SETTINGS=[['WireGuard settings',[
+      ['Enable WireGuard','enable','yes'],
+      ['Keep Configuration','keep_conf','yes'],
+      ['Endpoint Hostname Resolve Interval (s)','resolve_interval','plain'],
+      ['Resolve Interval Tracking','resolve_interval_track','yes'],
+      ['Interface Group Membership','interface_group','plain'],
+      ['Hide Secrets (in the pfSense GUI)','hide_secrets','yes'],
+      ['Hide Peers (in the pfSense GUI)','hide_peers','yes'],
+    ]]];
+    addPage('wireguard','WireGuard','VPN',
+      pageHead('VPN / WireGuard','Tunnels with their peers. Each allowed IP copies on its own, or use "Copy all". Private and pre-shared keys are hidden until you show them.',UI.secretToggle())+
+      tabbed('wg',[
+        {name:'Tunnels',count:tunnels.length,html:(tunnelHtml||'<div class="panel"><div class="empty">No tunnels.</div></div>')+orphanHtml},
+        {name:'Settings',html:cfg?fieldPanels(cfg,SETTINGS)+otherFields(cfg,specTags(SETTINGS)):'<div class="panel"><div class="empty">No settings stored.</div></div>'},
+      ]),tunnels.length);
+  })();
+
+  /* IPsec: phase 1 entries, each with its phase 2 entries. */
+  (function(){
+    const ip=childByTag(root,'ipsec'); if(!ip)return;
+    const p1s=childrenByTag(ip,'phase1'), p2s=childrenByTag(ip,'phase2');
+    if(!p1s.length)return;
+    const IKE={ikev1:'IKEv1',ikev2:'IKEv2',auto:'Auto'};
+    const AUTH={pre_shared_key:'Mutual PSK',cert:'Mutual Certificate',xauth_psk_server:'Mutual PSK + Xauth',
+      xauth_cert_server:'Mutual Certificate + Xauth',eap_tls:'EAP-TLS',eap_mschapv2:'EAP-MSCHAPv2',eap_radius:'EAP-RADIUS',hybrid_cert_server:'Hybrid Certificate + Xauth'};
+    const PROTO={inet:'IPv4',inet6:'IPv6',both:'Both (Dual Stack)'};
+    const ident=(el,t,d)=>{ const type=tval(el,t), data=tval(el,d);
+      if(!type)return UI.DASH;
+      return `<span class="tag plain">${esc(type)}</span>${data?' '+cv(data):''}`; };
+    const algo=n=>{ const e=childByTag(n,'encryption-algorithm')||n;
+      const name=tval(e,'name'), kl=tval(e,'keylen');
+      return name+(kl&&kl!=='auto'?' '+kl:kl==='auto'?' (auto)':''); };
+    /* phase 2 local/remote ids: a typed network, address, or interface subnet */
+    const p2id=el=>{
+      if(!el)return UI.DASH;
+      const type=tval(el,'type'), addr=tval(el,'address'), bits=tval(el,'netbits');
+      if(type==='network')return cv(addr+(bits?'/'+bits:''));
+      if(type==='address')return cv(addr);
+      if(type==='none'||!type)return UI.DASH;
+      return esc(ifaceLabel(type)+' subnet');
+    };
+    const P1=[
+      ['General Information',[
+        ['Description','descr','desc'],
+        ['Disabled','disabled','flag'],
+        ['IKE ID','ikeid','plain'],
+        ['Key Exchange version','iketype','map','',IKE],
+        ['Internet Protocol','protocol','map','',PROTO],
+        ['Interface','interface','iface'],
+        ['Remote Gateway','remote-gateway','text'],
+      ]],
+      ['Phase 1 Proposal (Authentication)',[
+        ['Authentication Method','authentication_method','map','',AUTH],
+        ['Pre-Shared Key','pre-shared-key','secret'],
+        ['Private key','private-key','secret'],
+        ['My Certificate','certref','cert'],
+        ['Peer Certificate Authority','caref','ca'],
+      ]],
+      ['Expiration and Replacement',[
+        ['Life Time (s)','lifetime','plain'],
+        ['Rekey Time (s)','rekey_time','plain'],
+        ['Reauth Time (s)','reauth_time','plain'],
+        ['Rand Time (s)','rand_time','plain'],
+      ]],
+      ['Advanced Options',[
+        ['Child SA Start Action','startaction','plain','default'],
+        ['Child SA Close Action','closeaction','plain','default'],
+        ['NAT Traversal','nat_traversal','plain'],
+        ['MOBIKE','mobike','plain'],
+        ['Split connections','splitconn','flag'],
+        ['Dead Peer Detection delay (s)','dpd_delay','plain'],
+        ['Dead Peer Detection max failures','dpd_maxfail','plain'],
+      ]],
+    ];
+    const used=new Set([...specTags(P1),'myid_type','myid_data','peerid_type','peerid_data','encryption','pkcs11certref','pkcs11pin']);
+    const blocks=p1s.map(p=>{
+      const id=tval(p,'ikeid');
+      const mine=p2s.filter(x=>tval(x,'ikeid')===id);
+      const encItems=childrenByTag(childByTag(p,'encryption'),'item');
+      const enc=encItems.length?encItems.map(e=>`<span class="algo">${esc(algo(e))} · ${esc(tval(e,'hash-algorithm'))}${tval(e,'prf-algorithm')?' · PRF '+esc(tval(e,'prf-algorithm')):''} · DH ${esc(tval(e,'dhgroup'))}</span>`).join(''):UI.DASH;
+      const idRows=kvHtml([
+        {label:'My identifier',html:ident(p,'myid_type','myid_data'),path:'myid_type, myid_data'},
+        {label:'Peer identifier',html:ident(p,'peerid_type','peerid_data'),path:'peerid_type, peerid_data'},
+        {label:'Encryption algorithms',html:enc,path:'encryption'},
+      ]);
+      const p2html=mine.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Description</th><th>Mode</th><th>Local network</th><th>NAT/BINAT</th><th>Remote network</th><th>Protocol</th><th>Encryption</th><th>Hash</th><th>PFS</th><th>Lifetime</th><th>Ping host</th></tr></thead><tbody>${
+        mine.map(x=>`<tr class="${has(x,'disabled')?'rule-disabled':''}">
+          <td>${dtx(tval(x,'descr'))}${has(x,'disabled')?' <span class="tag plain">disabled</span>':''}</td>
+          <td>${esc(tval(x,'mode'))}</td><td>${p2id(childByTag(x,'localid'))}</td><td>${p2id(childByTag(x,'natlocalid'))}</td>
+          <td>${p2id(childByTag(x,'remoteid'))}</td><td>${esc((tval(x,'protocol')||'').toUpperCase())}</td>
+          <td>${childrenByTag(x,'encryption-algorithm-option').map(e=>`<span class="algo">${esc(algo(e))}</span>`).join('')||UI.DASH}</td>
+          <td>${childrenByTag(x,'hash-algorithm-option').map(e=>`<span class="algo">${esc(text(e))}</span>`).join('')||UI.DASH}</td>
+          <td>${esc(tval(x,'pfsgroup')||'off')}</td><td>${dash(tval(x,'lifetime'))}</td><td>${dcv(tval(x,'pinghost'))}</td></tr>`).join('')}</tbody></table></div>`
+        :'<div class="empty">No phase 2 entries.</div>';
+      return `<div class="panel"><div class="panel-head">${esc(tval(p,'descr')||'Tunnel '+id)} ${has(p,'disabled')?'<span class="tag plain">disabled</span>':''}
+          <span class="sub">IKE ID ${esc(id)} · ${esc(IKE[tval(p,'iketype')]||tval(p,'iketype'))} · ${esc(tval(p,'remote-gateway'))}</span></div>
+          ${idRows}<div class="subhead">Phase 2 entries (${mine.length})</div>${p2html}</div>`+
+        fieldPanels(p,P1)+otherFields(p,used);
+    }).join('<div style="height:14px"></div>');
+    const client=childByTag(ip,'client');
+    const extra=client&&client.children.length?otherFields(client,new Set(),'Mobile Clients'):'';
+    addPage('ipsec','IPsec','VPN',
+      pageHead('VPN / IPsec','Each phase 1 tunnel with its phase 2 entries. Pre-shared keys are hidden until you show them.',UI.secretToggle())+
+      blocks+extra,p1s.length);
   })();
 
   /* Raw XML: the text is filled in by wireRawView, so secrets can be masked per pane */
@@ -1015,7 +1351,7 @@ function buildPages(root){
 
   /* Raw */
   (function(){
-    const HANDLED=new Set(['version','lastchange','system','interfaces','filter','aliases','nat','dhcpd','unbound','revision']);
+    const HANDLED=new Set(['version','lastchange','system','interfaces','filter','aliases','nat','dhcpd','unbound','openvpn','ipsec','revision']);
     const others=[...root.children].filter(c=>!HANDLED.has(c.tagName));
     if(!others.length)return;
     const blocks=others.map(c=>{
@@ -1093,21 +1429,7 @@ function wireRawView(root,mainEl){
   loadText();
 }
 
-/* Listener sits on the page div: mainEl survives a reload of the viewer, so a listener on it
-   would stack up and fire once per loaded config. */
-function wireAdvancedCopy(mainEl){
-  const page=mainEl.querySelector('.vpage[data-page="advanced"]');
-  if(!page)return;
-  page.addEventListener('click',e=>{
-    const btn=e.target.closest('.copybtn');
-    if(!btn)return;
-    const val=btn.parentElement.querySelector('.advval');
-    const tags=[...val.querySelectorAll('.tag')].map(t=>t.textContent);
-    copyText(tags.length?tags.join(' '):val.textContent,btn);
-  });
-}
-
-const GROUP_ORDER=['Overview','System','Interfaces','Firewall','Services','Other'];
+const GROUP_ORDER=['Overview','System','Interfaces','Firewall','Services','VPN','Other'];
 function mountViewer(root, paneEl){
   const PAGES=buildPages(root);
   const sideEl=paneEl.querySelector('.sidebar');
@@ -1135,7 +1457,7 @@ function mountViewer(root, paneEl){
   function select(id){
     sideEl.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===id));
     mainEl.querySelectorAll('.vpage').forEach(p=>p.classList.toggle('active',p.dataset.page===id));
-    mainEl.scrollTop=0;
+    window.scrollTo(0,0);
   }
   mainEl.querySelectorAll('.tab').forEach(tab=>{
     tab.addEventListener('click',()=>{
@@ -1152,7 +1474,6 @@ function mountViewer(root, paneEl){
     });
   });
   wireRawView(root,mainEl);
-  wireAdvancedCopy(mainEl);
   select(PAGES[0].id);
 }
 
@@ -1390,7 +1711,7 @@ function backToLoader(){
   $('compareGo').disabled=true;
 }
 function setHostLabel(html){
-  $('hostLabel').innerHTML=html+' <a href="#" class="reload" id="reloadLink">load another…</a>';
+  $('hostLabel').innerHTML=`<span>${html}</span><a href="#" class="reload" id="reloadLink">load another…</a>`;
   $('reloadLink').addEventListener('click',e=>{e.preventDefault();backToLoader();});
 }
 
