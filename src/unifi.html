@@ -461,6 +461,16 @@ $("pickBtn").addEventListener("click", () => { $("fileInput").value = ""; $("fil
 $("fileInput").addEventListener("change", () => loadFile($("fileInput").files[0]));
 $("reloadLink").addEventListener("click", e => { e.preventDefault(); backToLoader(); });
 
+// Section links scroll in-page. Inside the unisense shell this page is a srcdoc iframe, whose
+// base URL is the shell's file, so a plain "#networks" link would load the shell into the frame.
+document.addEventListener("click", e => {
+  const a = e.target.closest('a[href^="#"]');
+  const target = a && a.getAttribute("href").length > 1 && document.getElementById(a.getAttribute("href").slice(1));
+  if (!target) return;
+  e.preventDefault();
+  target.scrollIntoView();
+});
+
 // Drop works anywhere on the page, in loader and report view. Without preventDefault the
 // browser would navigate away to the dropped file.
 let dragDepth = 0;
