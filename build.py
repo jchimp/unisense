@@ -20,27 +20,31 @@ ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
 TOOLS = ("pfsense", "unifi")
 SCRIPT_SRC = re.compile(r'<script src="([^":]+)"></script>')
+STYLE_HREF = re.compile(r'<link rel="stylesheet" href="([^":]+)">')
 
 
-def inline_scripts(html: str, base: Path) -> str:
-    """Replace each local <script src="x.js"></script> with the file's contents.
+def inline_assets(html: str, base: Path) -> str:
+    """Replace local <script src> and <link rel="stylesheet"> tags with the files' contents.
 
     Args:
         html: Page source.
-        base: Folder that the script paths are relative to.
+        base: Folder that the asset paths are relative to.
 
     Returns:
-        The page with the scripts inlined.
+        The page with scripts and stylesheets inlined.
 
     Raises:
-        ValueError: If a script contains "</script", which would end the inline tag early.
+        ValueError: If a file contains its own closing tag, which would end the inline tag early.
     """
-    def repl(m: re.Match[str]) -> str:
-        code = (base / m.group(1)).read_text(encoding="utf-8")
-        if "</script" in code.lower():
-            raise ValueError(f"{m.group(1)} contains '</script' and cannot be inlined")
-        return f"<script>\n{code}\n</script>"
-    return SCRIPT_SRC.sub(repl, html)
+    def inline(tag: str):
+        def repl(m: re.Match[str]) -> str:
+            code = (base / m.group(1)).read_text(encoding="utf-8")
+            if f"</{tag}" in code.lower():
+                raise ValueError(f"{m.group(1)} contains '</{tag}' and cannot be inlined")
+            return f"<{tag}>\n{code}\n</{tag}>"
+        return repl
+    html = STYLE_HREF.sub(inline("style"), html)
+    return SCRIPT_SRC.sub(inline("script"), html)
 
 
 def js_string(text: str) -> str:
@@ -51,12 +55,12 @@ def js_string(text: str) -> str:
 
 def build() -> str:
     """Return the built single-file page."""
-    shell = (SRC / "shell.html").read_text(encoding="utf-8")
+    shell = inline_assets((SRC / "shell.html").read_text(encoding="utf-8"), SRC)
     for tool in TOOLS:
         marker = f'/*__TOOL:{tool}__*/""'
         if marker not in shell:
             raise ValueError(f"marker {marker} not found in shell.html")
-        page = inline_scripts((SRC / f"{tool}.html").read_text(encoding="utf-8"), SRC)
+        page = inline_assets((SRC / f"{tool}.html").read_text(encoding="utf-8"), SRC)
         shell = shell.replace(marker, js_string(page), 1)
     return shell
 

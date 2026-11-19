@@ -4,51 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>unisense</title>
+<link rel="stylesheet" href="theme.css">
 <style>
-  :root { --bar: #f0f1f4; --bar-line: #d6d9de; --text: #2a2f36; --muted: #6b7380;
-          --active: #ffffff; --pf: #c8102e; --uf: #2f6fdf; }
-  @media (prefers-color-scheme: dark) {
-    :root { color-scheme: dark; --bar: #101115; --bar-line: #2a2c34; --text: #e2e4e8;
-            --muted: #8d939e; --active: #1e1f27; --uf: #6a9cf0; }
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body { display: flex; flex-direction: column; background: var(--bar); color: var(--text);
-         font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .bar { display: flex; align-items: flex-end; gap: 2px; padding: 6px 10px 0;
-         border-bottom: 1px solid var(--bar-line); flex: none; }
-  .brand { font-weight: 700; letter-spacing: .3px; padding: 0 12px 8px 2px; color: var(--muted); }
-  .tab { display: flex; align-items: center; border: 1px solid transparent; border-bottom: 0;
-         border-radius: 7px 7px 0 0; margin-bottom: -1px; }
-  .tab a { color: inherit; text-decoration: none; padding: 7px 4px 7px 14px; font-weight: 600; }
-  .tab .pop { padding: 7px 10px 7px 6px; color: var(--muted); font-weight: 400; }
-  .tab .pop:hover { color: var(--text); }
-  .tab .dot { width: 8px; height: 8px; border-radius: 50%; margin-left: 12px; }
-  .tab[data-tool="pfsense"] .dot { background: var(--pf); }
-  .tab[data-tool="unifi"] .dot { background: var(--uf); }
-  .tab:not(.active) { color: var(--muted); }
-  .tab:not(.active):hover { color: var(--text); }
-  .tab.active { background: var(--active); border-color: var(--bar-line); }
-  .msg { margin-left: auto; padding: 0 4px 8px; color: var(--muted); font-size: 12px; }
-  iframe { flex: 1; width: 100%; border: 0; display: block; background: var(--active); }
+  /* Tool identity colors, also used by each tool page as its --accent. */
+  :root { --pf: #d23f31; --uf: #2f6fdf; }
+  @media (prefers-color-scheme: dark) { :root { --pf: #e5564a; --uf: #4f8ff0; } }
+  body { display: flex; flex-direction: column; background: var(--frame); font-size: 13px; }
+  .bar { display: flex; align-items: flex-end; gap: 4px; padding: 7px 12px 0; flex: none;
+         background: var(--frame); }
+  .wordmark { font-weight: 700; letter-spacing: .2px; padding: 0 14px 9px 4px; color: #fff;
+              display: flex; align-items: center; gap: 8px; }
+  .wordmark i { display: inline-flex; gap: 2px; }
+  .wordmark i b { width: 7px; height: 14px; border-radius: 2px; }
+  .wordmark i b:first-child { background: var(--pf); }
+  .wordmark i b:last-child { background: var(--uf); }
+  .stab { display: flex; align-items: center; border-radius: 8px 8px 0 0; color: var(--frame-text); }
+  .stab a { color: inherit; text-decoration: none; padding: 8px 2px 8px 6px; font-weight: 600; }
+  .stab .pop { padding: 8px 10px 8px 8px; color: var(--frame-muted); font-weight: 400; }
+  .stab .pop:hover { color: var(--accent, #fff); text-decoration: none; }
+  .stab .dot { width: 8px; height: 8px; border-radius: 50%; margin-left: 12px; }
+  .stab[data-tool="pfsense"] { --accent: var(--pf); }
+  .stab[data-tool="unifi"] { --accent: var(--uf); }
+  .stab .dot { background: var(--accent); }
+  .stab:not(.active):hover { background: var(--frame-2); color: #fff; }
+  .stab.active { background: var(--surface); color: var(--text); }
+  .stab.active .pop { color: var(--muted); }
+  .msg { margin-left: auto; padding: 0 4px 9px; color: var(--frame-text); font-size: 12px; }
+  iframe { flex: 1; width: 100%; border: 0; display: block; background: var(--bg); }
   iframe.hidden { display: none; }
 </style>
 </head>
 <body>
 <div class="bar">
-  <span class="brand">unisense</span>
-  <div class="tab" data-tool="pfsense"><span class="dot"></span>
+  <span class="wordmark"><i><b></b><b></b></i>unisense</span>
+  <div class="stab" data-tool="pfsense"><span class="dot"></span>
     <a class="go" href="#pfsense">pfSense</a>
     <a class="pop" href="#pfsense" target="_blank" title="Open in a new browser tab, with the loaded configs">↗</a>
   </div>
-  <div class="tab" data-tool="unifi"><span class="dot"></span>
+  <div class="stab" data-tool="unifi"><span class="dot"></span>
     <a class="go" href="#unifi">UniFi</a>
     <a class="pop" href="#unifi" target="_blank" title="Open in a new browser tab, with the loaded backup">↗</a>
   </div>
   <span class="msg" id="msg"></span>
 </div>
-<iframe id="frame-pfsense" title="pfSense config viewer"></iframe>
-<iframe id="frame-unifi" title="UniFi config viewer" class="hidden"></iframe>
+<!-- clipboard-write: without it Chrome blocks the copy buttons inside the frames. -->
+<iframe id="frame-pfsense" title="pfSense config viewer" allow="clipboard-write"></iframe>
+<iframe id="frame-unifi" title="UniFi config viewer" class="hidden" allow="clipboard-write"></iframe>
 
 <script>
 "use strict";
@@ -72,12 +73,12 @@ function parseHash() {
 function select(tool) {
   for (const t of TOOLS) {
     frame(t).classList.toggle("hidden", t !== tool);
-    document.querySelector(`.tab[data-tool="${t}"]`).classList.toggle("active", t === tool);
+    document.querySelector(`.stab[data-tool="${t}"]`).classList.toggle("active", t === tool);
   }
   document.title = `${LABEL[tool]} · unisense`;
   history.replaceState(null, "", `#${tool}`);
 }
-document.querySelectorAll(".tab").forEach(tab => {
+document.querySelectorAll(".stab").forEach(tab => {
   const t = tab.dataset.tool;
   tab.querySelector(".go").addEventListener("click", e => { e.preventDefault(); select(t); });
   // The "from" id tells the new browser tab which open tab to copy the loaded files from.
