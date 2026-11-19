@@ -1,0 +1,52 @@
+# unisense
+
+One offline HTML file with two tabs:
+
+- **pfSense**: view a `config.xml` backup, or compare two backups (from `pfsense-config-viewer` v4).
+- **UniFi**: view a UniFi Network controller backup (`.unf`) (browser port of `unf2json`).
+
+Open `unisense.html` in Chrome, Edge or Firefox. Drag and drop a file, or click **Choose file…**.
+Nothing is uploaded. The page makes no network requests.
+
+## Tabs and browser tabs
+
+- Click a tab name to switch tabs. Loaded files stay loaded.
+- Click **↗** to open that tab in a new browser tab, with the files you loaded. Use this to put
+  pfSense and UniFi side by side. Middle-click or drag the **↗** link to the tab strip also works.
+- The new tab gets a copy of the files at the time it opens. After that the tabs are separate.
+- Opening `unisense.html` from disk again starts empty.
+
+Theme follows the OS light/dark setting.
+
+## Build
+
+The source is in `src/`. `build.py` (Python 3.10+, standard library only) makes `unisense.html`:
+
+```bash
+python build.py            # writes unisense.html
+python build.py --dry-run  # builds in memory, writes nothing
+```
+
+| File | Purpose |
+|---|---|
+| `src/shell.html` | Tab bar, iframes, state hand-off between browser tabs |
+| `src/pfsense.html` | pfSense viewer (v4 + dark mode + state hooks) |
+| `src/unifi.html` | UniFi loader and report (from `unf2json/report_template.html`) |
+| `src/unifi-core.js` | `.unf` decrypt, zip, BSON and summary. Port of `unf2json.py` |
+
+For development you can open `src/shell.html` directly. It loads the tool pages from `src/`
+instead of the embedded copies. Copying files to a new browser tab may not work in that mode.
+
+Each tool runs in its own `srcdoc` iframe, so the CSS and JS of the two tools do not collide.
+A tool exposes `window.unisenseTool = { getState(), setState(s) }` for the shell.
+A new browser tab asks the old one for its state over `BroadcastChannel`, with
+`window.opener` as a fallback.
+
+## UniFi notes
+
+- The JS port gives the same summary as `unf2json.py` (checked on a 10.1.85 backup).
+- Secrets (`x_*` fields, PSKs, keys) are redacted before the summary is built. The report never
+  shows them.
+- `.unifi` console backups (UDM, UCG, Cloud Key Gen2+) are not supported. Same as `unf2json`.
+- A `.unf` file is not protected. Every controller uses the same fixed key. Keep backups
+  out of git (`examples/` is gitignored).

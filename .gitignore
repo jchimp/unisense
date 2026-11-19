@@ -1,0 +1,11 @@
+# Real backups and configs hold secrets (a .unf is readable by anyone: fixed AES key).
+examples/
+*.unf
+*.unifi
+
+# Sibling tools: unf2json has its own git repo; pfsense-config-viewer holds the old versions.
+unf2json/
+pfsense-config-viewer/
+
+__pycache__/
+.venv/

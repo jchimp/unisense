@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unisense</title>
+<style>
+  :root { --bar: #f0f1f4; --bar-line: #d6d9de; --text: #2a2f36; --muted: #6b7380;
+          --active: #ffffff; --pf: #c8102e; --uf: #2f6fdf; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --bar: #101115; --bar-line: #2a2c34; --text: #e2e4e8;
+            --muted: #8d939e; --active: #1e1f27; --uf: #6a9cf0; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; background: var(--bar); color: var(--text);
+         font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .bar { display: flex; align-items: flex-end; gap: 2px; padding: 6px 10px 0;
+         border-bottom: 1px solid var(--bar-line); flex: none; }
+  .brand { font-weight: 700; letter-spacing: .3px; padding: 0 12px 8px 2px; color: var(--muted); }
+  .tab { display: flex; align-items: center; border: 1px solid transparent; border-bottom: 0;
+         border-radius: 7px 7px 0 0; margin-bottom: -1px; }
+  .tab a { color: inherit; text-decoration: none; padding: 7px 4px 7px 14px; font-weight: 600; }
+  .tab .pop { padding: 7px 10px 7px 6px; color: var(--muted); font-weight: 400; }
+  .tab .pop:hover { color: var(--text); }
+  .tab .dot { width: 8px; height: 8px; border-radius: 50%; margin-left: 12px; }
+  .tab[data-tool="pfsense"] .dot { background: var(--pf); }
+  .tab[data-tool="unifi"] .dot { background: var(--uf); }
+  .tab:not(.active) { color: var(--muted); }
+  .tab:not(.active):hover { color: var(--text); }
+  .tab.active { background: var(--active); border-color: var(--bar-line); }
+  .msg { margin-left: auto; padding: 0 4px 8px; color: var(--muted); font-size: 12px; }
+  iframe { flex: 1; width: 100%; border: 0; display: block; background: var(--active); }
+  iframe.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="brand">unisense</span>
+  <div class="tab" data-tool="pfsense"><span class="dot"></span>
+    <a class="go" href="#pfsense">pfSense</a>
+    <a class="pop" href="#pfsense" target="_blank" title="Open in a new browser tab, with the loaded configs">↗</a>
+  </div>
+  <div class="tab" data-tool="unifi"><span class="dot"></span>
+    <a class="go" href="#unifi">UniFi</a>
+    <a class="pop" href="#unifi" target="_blank" title="Open in a new browser tab, with the loaded backup">↗</a>
+  </div>
+  <span class="msg" id="msg"></span>
+</div>
+<iframe id="frame-pfsense" title="pfSense config viewer"></iframe>
+<iframe id="frame-unifi" title="UniFi config viewer" class="hidden"></iframe>
+
+<script>
+"use strict";
+// build.py replaces each empty string with the tool's full page. Unbuilt (dev), the
+// iframes load the sibling files instead.
+const TOOL_HTML = {
+  pfsense: /*__TOOL:pfsense__*/"",
+  unifi: /*__TOOL:unifi__*/"",
+};
+const TOOLS = ["pfsense", "unifi"];
+const LABEL = { pfsense: "pfSense", unifi: "UniFi" };
+const frame = t => document.getElementById(`frame-${t}`);
+const myId = Math.random().toString(36).slice(2, 10);
+
+// ---------- tabs ----------
+function parseHash() {
+  const p = new URLSearchParams(location.hash.slice(1).replace(/^(\w+)(&|$)/, "tool=$1$2"));
+  const tool = TOOLS.includes(p.get("tool")) ? p.get("tool") : "pfsense";
+  return { tool, from: p.get("from") };
+}
+function select(tool) {
+  for (const t of TOOLS) {
+    frame(t).classList.toggle("hidden", t !== tool);
+    document.querySelector(`.tab[data-tool="${t}"]`).classList.toggle("active", t === tool);
+  }
+  document.title = `${LABEL[tool]} · unisense`;
+  history.replaceState(null, "", `#${tool}`);
+}
+document.querySelectorAll(".tab").forEach(tab => {
+  const t = tab.dataset.tool;
+  tab.querySelector(".go").addEventListener("click", e => { e.preventDefault(); select(t); });
+  // The "from" id tells the new browser tab which open tab to copy the loaded files from.
+  // It is in the href too, so middle-click and dragging the link to the tab strip also work.
+  const pop = tab.querySelector(".pop");
+  pop.href = `#${t}&from=${myId}`;
+  pop.addEventListener("click", e => {
+    e.preventDefault();
+    // window.open (not target=_blank) keeps window.opener, the fallback channel below.
+    window.open(pop.href, "_blank");
+  });
+});
+
+// ---------- state hand-off between browser tabs ----------
+function toolApi(t) {
+  try { return frame(t).contentWindow.unisenseTool || null; } catch { return null; }
+}
+function collectStates() {
+  const out = {};
+  for (const t of TOOLS) {
+    const api = toolApi(t);
+    const s = api && api.getState();
+    if (s) out[t] = s;
+  }
+  return out;
+}
+function onRequest(msg, reply) {
+  if (msg && msg.type === "unisense-want" && msg.from === myId) {
+    reply({ type: "unisense-state", reqId: msg.reqId, states: collectStates() });
+  }
+}
+
+// BroadcastChannel reaches every tab of this file, whatever opened it. window.opener covers
+// browsers that give each file:// page its own origin (BroadcastChannel then stays silent).
+const bc = "BroadcastChannel" in window ? new BroadcastChannel("unisense") : null;
+if (bc) bc.addEventListener("message", e => onRequest(e.data, m => bc.postMessage(m)));
+window.addEventListener("message", e => {
+  if (e.source && e.source !== window) onRequest(e.data, m => e.source.postMessage(m, "*"));
+});
+
+function requestState(from) {
+  const reqId = Math.random().toString(36).slice(2);
+  const msg = text => { document.getElementById("msg").textContent = text; };
+  let done = false;
+  const accept = data => {
+    if (done || !data || data.type !== "unisense-state" || data.reqId !== reqId) return;
+    done = true;
+    for (const [t, s] of Object.entries(data.states || {})) {
+      const api = toolApi(t);
+      if (api) api.setState(s);
+    }
+    msg("");
+  };
+  if (bc) bc.addEventListener("message", e => accept(e.data));
+  window.addEventListener("message", e => accept(e.data));
+  const want = { type: "unisense-want", from, reqId };
+  if (bc) bc.postMessage(want);
+  if (window.opener) { try { window.opener.postMessage(want, "*"); } catch { /* opener gone */ } }
+  msg("Copying loaded files from the other tab…");
+  setTimeout(() => { if (!done) msg("Could not reach the original tab. Load the files here."); }, 3000);
+}
+
+// ---------- start ----------
+const start = parseHash();
+let pending = TOOLS.length;
+for (const t of TOOLS) {
+  frame(t).addEventListener("load", () => {
+    if (--pending === 0 && start.from) requestState(start.from);
+  }, { once: true });
+  if (TOOL_HTML[t]) frame(t).srcdoc = TOOL_HTML[t];
+  else frame(t).src = `${t}.html`;
+}
+select(start.tool);
+</script>
+</body>
+</html>
