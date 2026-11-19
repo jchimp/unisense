@@ -16,11 +16,32 @@ Nothing is uploaded. The page makes no network requests.
 - The new tab gets a copy of the files at the time it opens. After that the tabs are separate.
 - Opening `unisense.html` from disk again starts empty.
 
-Theme follows the OS light/dark setting.
+Theme follows the OS light/dark setting. Both tabs share one design (`src/theme.css`).
+
+## Copying values to a new device
+
+Values you would re-type into a new pfSense or UniFi box have a copy icon: addresses,
+networks, hostnames, ports, alias entries, DHCP mappings, VPN networks, endpoints and keys.
+
+- Lists (alias entries, allowed IPs, DNS servers, network list members) have one icon per entry
+  and a **Copy all** button that copies one entry per line.
+- An address with a prefix copies as two values (`192.168.1.1` and `24`), because the pfSense
+  form has an address field and a CIDR dropdown.
+- Descriptions are copied as typed. pfSense stores them HTML-escaped (`&amp;`); the viewer decodes them.
+- Secrets (WireGuard private and pre-shared keys, OpenVPN TLS keys and passwords, IPsec PSKs)
+  are hidden. Turn on **Show secrets** on that page to see and copy them.
+
+## pfSense pages
+
+Overview, System (General Setup, Advanced), Interfaces, Firewall (Rules, NAT, Aliases),
+Services (DHCP Server, DNS Resolver with General / Advanced / Access Lists tabs),
+VPN (OpenVPN, WireGuard, IPsec), Raw XML, and Raw sections for everything else.
+A settings page also lists stored fields it has no label for, under "Other stored settings".
 
 ## Build
 
-The source is in `src/`. `build.py` (Python 3.10+, standard library only) makes `unisense.html`:
+The source is in `src/`. `build.py` (Python 3.10+, standard library only) inlines the
+stylesheet and scripts and makes `unisense.html`:
 
 ```bash
 python build.py            # writes unisense.html
@@ -30,8 +51,10 @@ python build.py --dry-run  # builds in memory, writes nothing
 | File | Purpose |
 |---|---|
 | `src/shell.html` | Tab bar, iframes, state hand-off between browser tabs |
-| `src/pfsense.html` | pfSense viewer (v4 + dark mode + state hooks) |
-| `src/unifi.html` | UniFi loader and report (from `unf2json/report_template.html`) |
+| `src/theme.css` | Shared design system: colors, layout, panels, tables, copy buttons |
+| `src/common.js` | Shared helpers: copy buttons, "Copy all", secret toggle |
+| `src/pfsense.html` | pfSense viewer (from v4): pages, compare/diff, state hooks |
+| `src/unifi.html` | UniFi loader and pages (from `unf2json/report_template.html`) |
 | `src/unifi-core.js` | `.unf` decrypt, zip, BSON and summary. Port of `unf2json.py` |
 
 For development you can open `src/shell.html` directly. It loads the tool pages from `src/`
