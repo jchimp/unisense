@@ -5,9 +5,11 @@ examples/**
 *.unifi
 *.xml
 
-# Sibling tools: unf2json has its own git repo; pfsense-config-viewer holds the old versions.
-unf2json/
-pfsense-config-viewer/
+# Secrets
+.env
+*.crt
+*.pem
 
+# Build
 __pycache__/
 .venv/

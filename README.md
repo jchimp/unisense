@@ -31,6 +31,29 @@ networks, hostnames, ports, alias entries, DHCP mappings, VPN networks, endpoint
 - Secrets (WireGuard private and pre-shared keys, OpenVPN TLS keys and passwords, IPsec PSKs)
   are hidden. Turn on **Show secrets** on that page to see and copy them.
 
+## Export for LLM
+
+**Export for LLM** (top right of the pfSense and UniFi pages) makes a sanitized summary of the
+loaded config as Markdown and JSON, to give to an LLM. Both files come from the same data.
+
+- Pick the sections to include, or use a preset: **All**, **Firewall only** (rules, NAT, aliases),
+  **Network only** (interfaces, routing, DHCP, DNS). The preview and size update as you change them.
+- **Download .md**, **Download .json** or **Copy Markdown**.
+- Passwords, password hashes, private and pre-shared keys, certificates, API keys and SNMP
+  communities are always removed. The exporter reads only the fields it knows (an allowlist), and
+  a last check replaces anything that still looks like key material with `[redacted]`.
+- **Mask identifying data** (off by default) replaces public IPs, MAC addresses, serial numbers
+  and domain names with placeholders (`PUBLIC_IP_1`, `MAC_1`, `domain1.example`). The same value
+  always gets the same placeholder. Private IPs are kept.
+- Descriptions are exported as typed. Read the file before you share it.
+- In pfSense compare mode the export uses the config in the open pane (Config B while the
+  Changes tab is open).
+
+**Export combined** (in the tab bar) shows only when a pfSense config and a UniFi backup are both
+loaded. You must confirm that the two run the same network before it builds anything. The
+report has both exports and a cross-reference: UniFi networks matched to pfSense interfaces by
+VLAN ID and subnet (match, mismatch, only on one side), and each SSID's pfSense interface.
+
 ## pfSense pages
 
 Overview, System (General Setup, Advanced), Interfaces, Firewall (Rules, NAT, Aliases),
@@ -53,6 +76,8 @@ python build.py --dry-run  # builds in memory, writes nothing
 | `src/shell.html` | Tab bar, iframes, state hand-off between browser tabs |
 | `src/theme.css` | Shared design system: colors, layout, panels, tables, copy buttons |
 | `src/common.js` | Shared helpers: copy buttons, "Copy all", secret toggle |
+| `src/export.js` | LLM export: secret scrub, identity masking, Markdown/JSON, cross-reference, dialog |
+| `src/pfsense-export.js` | pfSense `config.xml` to export data (allowlist of fields) |
 | `src/pfsense.html` | pfSense viewer (from v4): pages, compare/diff, state hooks |
 | `src/unifi.html` | UniFi loader and pages (from `unf2json/report_template.html`) |
 | `src/unifi-core.js` | `.unf` decrypt, zip, BSON and summary. Port of `unf2json.py` |
