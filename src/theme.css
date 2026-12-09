@@ -238,6 +238,43 @@ td:hover .cp, .kv > .v:hover .cp, .tag:hover .cp { opacity: 1; }
   --ico-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M6.2 12.3 2 8.1l1.3-1.3 2.9 2.9 6.5-6.5L14 4.5z'/%3E%3C/svg%3E");
 }
 
+/* ---------- LLM export dialog (export.js) ---------- */
+dialog.xp { width: min(1100px, 94vw); height: min(760px, 90vh); padding: 0; border: 1px solid var(--border);
+            border-radius: var(--radius); background: var(--surface); color: var(--text);
+            box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+dialog.xp[open] { display: flex; flex-direction: column; }
+dialog.xp::backdrop { background: rgba(0,0,0,.45); }
+.xp-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px;
+           border-bottom: 1px solid var(--border); }
+.xp-head > div { flex: 1; min-width: 0; }
+.xp-head h3 { margin: 0 0 2px; font-size: 16px; }
+.xp-head .muted { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xp-x { border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.xp-x:hover { color: var(--text); }
+.xp-notice { display: flex; gap: 10px; align-items: flex-start; margin: 12px 18px 0; padding: 10px 12px;
+             border-radius: var(--radius); font-size: 13px; cursor: pointer;
+             background: color-mix(in srgb, var(--warn, #d9a400) 14%, var(--surface));
+             border: 1px solid color-mix(in srgb, var(--warn, #d9a400) 45%, var(--surface)); }
+.xp-notice input { margin-top: 3px; accent-color: var(--accent); }
+.xp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; }
+.xp-body.locked .xp-side { opacity: .5; pointer-events: none; }
+.xp-side { padding: 12px 18px; overflow: hidden auto; border-right: 1px solid var(--border); }
+.xp-side .toggle { white-space: normal; align-items: flex-start; }
+.xp-side .toggle input { margin-top: 3px; }
+.xp-side fieldset { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 6px; }
+.xp-side legend { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted);
+                  font-weight: 700; margin-bottom: 6px; padding: 0; }
+.xp-presets { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-bottom: 14px; }
+.xp-presets .muted { font-size: 12px; margin-right: 2px; }
+.xp-hint { font-size: 12px; color: var(--muted); margin-left: 22px; }
+.xp-prev { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.xp-stat { padding: 8px 14px; font-size: 12px; border-bottom: 1px solid var(--border-soft); }
+.xp-prev pre { flex: 1; margin: 0; padding: 12px 14px; overflow: auto; font-family: var(--mono); font-size: 12px;
+               white-space: pre; background: var(--surface-2); }
+.xp-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+.xp-foot > .muted { flex: 1; font-size: 12px; }
+.xp-foot .btn:disabled { opacity: .45; cursor: not-allowed; }
+
 /* ---------- secrets: hidden until the page's "Show secrets" toggle is on ---------- */
 .secret .s-val { display: none; }
 .show-secrets .secret .s-val { display: inline-flex; }

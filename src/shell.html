@@ -30,6 +30,9 @@
   .stab.active { background: var(--surface); color: var(--text); }
   .stab.active .pop { color: var(--muted); }
   .msg { margin-left: auto; padding: 0 4px 9px; color: var(--frame-text); font-size: 12px; }
+  .combo { margin: 0 0 6px 4px; padding: 4px 12px; border-radius: 6px; font: inherit; font-size: 12px;
+           cursor: pointer; color: #fff; background: var(--frame-2); border: 1px solid var(--frame-3); }
+  .combo:hover { background: var(--frame-3); }
   iframe { flex: 1; width: 100%; border: 0; display: block; background: var(--bg); }
   iframe.hidden { display: none; }
 </style>
@@ -46,11 +49,15 @@
     <a class="pop" href="#unifi" target="_blank" title="Open in a new browser tab, with the loaded backup">↗</a>
   </div>
   <span class="msg" id="msg"></span>
+  <button type="button" class="combo hidden" id="comboBtn"
+          title="One sanitized report of the pfSense config and the UniFi backup, with a cross-reference">Export combined</button>
 </div>
 <!-- clipboard-write: without it Chrome blocks the copy buttons inside the frames. -->
 <iframe id="frame-pfsense" title="pfSense config viewer" allow="clipboard-write"></iframe>
 <iframe id="frame-unifi" title="UniFi config viewer" class="hidden" allow="clipboard-write"></iframe>
 
+<script src="common.js"></script>
+<script src="export.js"></script>
 <script>
 "use strict";
 // build.py replaces each empty string with the tool's full page. Unbuilt (dev), the
@@ -140,6 +147,33 @@ function requestState(from) {
   msg("Copying loaded files from the other tab…");
   setTimeout(() => { if (!done) msg("Could not reach the original tab. Load the files here."); }, 3000);
 }
+
+// ---------- combined LLM export ----------
+const COMBINED_NOTICE = "Only combine these if the pfSense firewall and the UniFi controller run the same " +
+  "network. If they do not, the report mixes two unrelated networks and any analysis of it will be wrong. " +
+  "Tick this box to confirm they belong together.";
+const exportData = t => { const api = toolApi(t); try { return api && api.exportData ? api.exportData() : null; } catch { return null; } };
+function updateCombo() {
+  document.getElementById("comboBtn").classList.toggle("hidden", !TOOLS.every(t => exportData(t)));
+}
+// The tool pages call this when a file is loaded or closed.
+window.unisenseShell = { toolChanged: updateCombo };
+document.getElementById("comboBtn").addEventListener("click", () => {
+  const pf = exportData("pfsense"), uf = exportData("unifi");
+  if (!pf || !uf) { updateCombo(); return; }
+  const pfSections = toolApi("pfsense").exportSections;
+  Export.openDialog({
+    title: "Export combined report for LLM",
+    subtitle: `pfSense ${pf.meta.fqdn} + UniFi ${(uf.meta.sites || []).join(", ")}`,
+    notice: COMBINED_NOTICE,
+    groups: [
+      { key: "x", label: "Combined", sections: [{ id: "xref", label: "Cross-reference (VLANs, subnets, Wi-Fi)", tags: ["net", "fw"] }] },
+      { key: "pf", label: "pfSense", sections: pfSections },
+      { key: "uf", label: "UniFi", sections: Export.UF_SECTIONS },
+    ],
+    build: (sel, mask) => Export.buildCombined(pf, uf, sel.pf, sel.uf, sel.x.has("xref"), mask, pfSections),
+  });
+});
 
 // ---------- start ----------
 const start = parseHash();

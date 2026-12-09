@@ -95,6 +95,7 @@
 <div class="topbar">
   <div class="brand"><span class="mark">pf</span> pfSense <small>config viewer</small></div>
   <div class="host" id="hostLabel"></div>
+  <button type="button" class="btn sm hidden" id="exportBtn" title="Sanitized Markdown and JSON of this config, for an LLM">Export for LLM</button>
 </div>
 <div class="modebar" id="modebar"></div>
 
@@ -161,6 +162,8 @@
 <div id="paneChanges" class="changes-pane"></div>
 
 <script src="common.js"></script>
+<script src="export.js"></script>
+<script src="pfsense-export.js"></script>
 <script>
 "use strict";
 
@@ -1654,7 +1657,7 @@ function buildChanges(rootA,rootB,metaA,metaB,container){
 }
 
 /* ================= app shell / loader ================= */
-const state={mode:'single',slots:{single:null,A:null,B:null}};
+const state={mode:'single',slots:{single:null,A:null,B:null},pane:null};
 const $=id=>document.getElementById(id);
 
 function setLoaderMode(m){
@@ -1709,6 +1712,8 @@ function backToLoader(){
   state.slots={single:null,A:null,B:null};
   document.querySelectorAll('.dropzone').forEach(d=>{d.classList.remove('loaded');const f=d.querySelector('.dz-file');if(f)f.textContent='';});
   $('compareGo').disabled=true;
+  state.pane=null;
+  loadedChanged();
 }
 function setHostLabel(html){
   $('hostLabel').innerHTML=`<span>${html}</span><a href="#" class="reload" id="reloadLink">load another…</a>`;
@@ -1721,6 +1726,8 @@ function launchSingle(){
   showApp();
   $('paneSingle').classList.add('active');
   setHostLabel(`<b>${esc(hostOf(s.root))}</b>`);
+  state.pane='paneSingle';
+  loadedChanged();
 }
 
 function launchCompare(){
@@ -1744,6 +1751,7 @@ function launchCompare(){
   mb.classList.add('visible');
   const tabs=[...mb.querySelectorAll('.mtab')];
   function selectPane(id){
+    state.pane=id;
     tabs.forEach(t=>t.classList.toggle('active',t.dataset.pane===id));
     ['paneA','paneB'].forEach(p=>$(p).classList.toggle('active',p===id));
     $('paneChanges').classList.toggle('active',id==='paneChanges');
@@ -1753,10 +1761,38 @@ function launchCompare(){
   showApp();
   selectPane('paneChanges');   // land on the diff — it's why you're here
   setHostLabel(`<b>${esc(hostOf(A.root))}</b> · comparing 2 configs`);
+  loadedChanged();
+}
+
+/* ================= LLM export ================= */
+/* The config to export: the single config, or in compare mode the one in the open pane
+   (B, the newer one, while the Changes tab is open). */
+function exportSlot(){
+  if(state.pane==='paneSingle')return state.slots.single?{slot:state.slots.single,which:''}:null;
+  if(!state.pane)return null;
+  return state.pane==='paneA'?{slot:state.slots.A,which:'Config A'}:{slot:state.slots.B,which:'Config B'};
+}
+function loadedChanged(){
+  $('exportBtn').classList.toggle('hidden',!state.pane);
+  // The shell shows "Export combined" only while both tools have a config loaded.
+  try{ if(window.parent!==window&&window.parent.unisenseShell)window.parent.unisenseShell.toolChanged(); }catch(e){ /* not in the shell */ }
+}
+function openExport(){
+  const x=exportSlot(); if(!x||!x.slot)return;
+  const raw=PfExport.extract(x.slot.root,x.slot.name);
+  Export.openDialog({
+    title:'Export for LLM',
+    subtitle:`${x.which?x.which+': ':''}${raw.meta.fqdn} · ${x.slot.name}`,
+    groups:[{key:'pf',label:'pfSense sections',sections:PfExport.SECTIONS}],
+    build:(sel,mask)=>Export.buildSingle(raw,sel.pf,PfExport.SECTIONS,mask),
+  });
 }
 
 /* State hooks for the unisense shell: carry loaded configs to a popped-out tab. */
 window.unisenseTool={
+  /** Full export data for the shell's combined report, or null when nothing is loaded. */
+  exportData(){ const x=exportSlot(); return x&&x.slot?PfExport.extract(x.slot.root,x.slot.name):null; },
+  exportSections:PfExport.SECTIONS,
   getState(){
     const slots={};
     for(const k of ['single','A','B']){ const s=state.slots[k]; if(s) slots[k]={name:s.name,xml:s.xml}; }
@@ -1795,6 +1831,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   });
 
   $('compareGo').addEventListener('click',launchCompare);
+  $('exportBtn').addEventListener('click',openExport);
   $('sampleBtn').addEventListener('click',()=>{
     state.slots.single={name:'sample-config.xml',xml:SAMPLE_XML,root:parseConfig(SAMPLE_XML)};
     launchSingle();

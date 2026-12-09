@@ -57,6 +57,7 @@
 <div class="topbar">
   <div class="brand"><span class="mark">U</span> UniFi <small>config viewer</small></div>
   <div class="host" id="hostLabel"></div>
+  <button type="button" class="btn sm hidden" id="exportBtn" title="Sanitized Markdown and JSON of this backup, for an LLM">Export for LLM</button>
 </div>
 
 <!-- LOADER -->
@@ -86,6 +87,7 @@
 
 <script src="common.js"></script>
 <script src="unifi-core.js"></script>
+<script src="export.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -426,6 +428,7 @@ function showReport(name, summary) {
   render(summary);
   $("loaderView").classList.add("hidden");
   $("paneReport").classList.add("active");
+  loadedChanged();
 }
 function backToLoader() {
   current = null;
@@ -435,6 +438,26 @@ function backToLoader() {
   $("status").textContent = "";
   $("loadErr").replaceChildren();
   document.title = "UniFi Config Viewer";
+  loadedChanged();
+}
+
+// ---------- LLM export ----------
+function loadedChanged() {
+  $("exportBtn").classList.toggle("hidden", !current);
+  // The shell shows "Export combined" only while both tools have a config loaded.
+  try {
+    if (window.parent !== window && window.parent.unisenseShell) window.parent.unisenseShell.toolChanged();
+  } catch { /* not in the shell */ }
+}
+function openExport() {
+  if (!current) return;
+  const raw = Export.unifiData(current.summary);
+  Export.openDialog({
+    title: "Export for LLM",
+    subtitle: `${(raw.meta.sites || []).join(", ")} · ${current.name}`,
+    groups: [{ key: "uf", label: "UniFi sections", sections: Export.UF_SECTIONS }],
+    build: (sel, mask) => Export.buildSingle(raw, sel.uf, Export.UF_SECTIONS, mask),
+  });
 }
 async function loadFile(file) {
   if (!file) return;
@@ -452,10 +475,12 @@ async function loadFile(file) {
 
 // State hooks for the unisense shell (carries the loaded backup to a popped-out tab).
 window.unisenseTool = {
+  exportData: () => (current ? Export.unifiData(current.summary) : null),
   getState: () => current,
   setState: s => { if (s && s.summary) showReport(s.name, s.summary); },
 };
 
+$("exportBtn").addEventListener("click", openExport);
 $("pickBtn").addEventListener("click", () => { $("fileInput").value = ""; $("fileInput").click(); });
 $("fileInput").addEventListener("change", () => loadFile($("fileInput").files[0]));
 
